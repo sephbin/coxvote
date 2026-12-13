@@ -1,0 +1,129 @@
+/*
+VOICE: an Aussie summer beach day, playful but easy to read on a phone in bright sun.
+IDEA: the surf club noticeboard: swim-between-the-flags scene, entrants as polaroids pinned up.
+PICTURE: a 1930s Aussie beach travel poster header (Gemini illustration): sun rays, sandstone headland with Norfolk pines, one red-and-yellow flag, gulls; the page below is the sand, with entrant photos as tilted polaroids.
+COLOUR and TYPE: sand ground, surf teal, deep ocean ink, lifesaver red and yellow. Fredoka for headings, Nunito for text.
+LAYOUT: one calm column on phones; the screen view splits into QR on the left and leaderboard on the right.
+*/
+@import url("https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap");
+
+:root{
+  color-scheme:light; /* always the sunny beach, even when the phone is in dark mode */
+  --sand:light-dark(#f8e2b1,#0a2233); /* matches the header picture's sand */
+  --sand2:light-dark(#efd9ad,#0f2e43);
+  --card:light-dark(#fffaf0,#12364d);
+  --ink:light-dark(#0b3a53,#f7e8c9);
+  --ink2:light-dark(#3f6577,#b9cfd6);
+  --sea:#0f8b8d;
+  --sea2:#38b6b4;
+  --deep:#0b3a53;
+  --coral:#d7261e;
+  --sun:#ffd21f;
+  --line:light-dark(rgba(11,58,83,.14),rgba(247,232,201,.16));
+  --shadow:0 10px 24px -12px rgba(11,58,83,.45);
+}
+*{box-sizing:border-box;min-width:0}
+/* Never wider than the phone: nothing may push the page sideways or make the browser zoom out. */
+html{-webkit-text-size-adjust:100%;overflow-x:hidden;max-width:100%}
+body{margin:0;background-color:var(--sand);
+  /* fine, irregular sand grain so the polaroids look dropped on the beach */
+  background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .45  0 0 0 0 .33  0 0 0 0 .15  0 0 0 -2.2 1.35'/></filter><rect width='100%' height='100%' filter='url(%23g)' opacity='.55'/></svg>");color:var(--ink);font:16px/1.5 Nunito,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden;max-width:100%}
+h1,h2,h3{font-family:Fredoka,Nunito,system-ui,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,8vw,52px);font-weight:700}
+h2{font-size:24px;font-weight:600}
+h3{font-size:18px;font-weight:600}
+a{color:var(--sea)}
+button,input,select{font:inherit}
+.wrap{max-width:960px;margin:0 auto;padding:0 max(4vw,16px)}
+
+/* The beach scene: a 1930s Aussie beach travel poster illustration (static/header.webp,
+   generated with Gemini; original in ../art/). Its bottom edge fades out, so the page's own
+   sand carries on below with no seam. The box keeps the picture's shape, pinned bottom-right:
+   phones see the flag, headland and gulls; wide screens lose a little sky off the top. */
+.scene{position:relative;color:#0b3a53;overflow:hidden;padding:28px 0 24px;
+  height:clamp(270px,calc(100vw / 2.85),430px);
+  /* --imgh: how tall the picture is drawn. It always shows its full height, so the flag
+     below is sized and placed in fractions of it (picture is 1075px tall at full size). */
+  --imgh:max(270px,calc(100vw / 2.85));
+  background:url("/static/header.webp") right bottom/cover no-repeat}
+/* Phones: compose on the rule of thirds. Slide the picture so the headland's tip (where the
+   cliff meets the sea) sits on the right-third line, with the flag a fifth of the way in,
+   the horizon near the lower third and the title in the top third. Works for 360-412px phones. */
+@media (max-width:700px){.scene{background-position:77% bottom}}
+/* The lifesaving flag is its own layer, standing on the sand a fifth of the way across. */
+.scene::after{content:"";position:absolute;z-index:3;pointer-events:none;
+  width:calc(var(--imgh) * 135 / 1075);height:calc(var(--imgh) * 452 / 1075);
+  left:calc(20% - var(--imgh) * 14 / 1075);bottom:calc(var(--imgh) * 80 / 1075);
+  background:url("/static/flag.webp") center/contain no-repeat}
+.scene h1,.scene .kicker{text-shadow:0 0 10px rgba(240,250,250,.75)}
+/* An invisible tap target where the picture's sun rays start: the secret way into /admin. */
+.scene .sun{position:absolute;right:-30px;top:-30px;width:130px;height:130px;border-radius:50%;background:none}
+.scene .wrap{position:relative;z-index:4}
+.scene .kicker{font-weight:800;font-size:15px;opacity:.85;margin:6px 0 0}
+
+/* Banners and cards */
+.banner{border-radius:16px;padding:14px 16px;margin:16px 0;font-weight:700;display:flex;gap:10px;align-items:center}
+.banner.wait{background:var(--card);border:2px dashed var(--sea2)}
+.banner.open{background:var(--sea);color:#fffaf0}
+.banner.closed{background:var(--deep);color:#f7e8c9}
+.panel{background:var(--card);border-radius:18px;padding:18px;margin:16px 0;box-shadow:var(--shadow)}
+.muted{color:var(--ink2)}
+.small{font-size:14px}
+
+/* Category tabs */
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}
+.tabs button{flex:none;border:2px solid var(--sea);background:transparent;color:var(--ink);border-radius:999px;padding:9px 16px;font-weight:800;min-height:44px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--sea);color:#fffaf0}
+.tabs button .tick{margin-left:6px}
+
+/* Entrant polaroids */
+.grid{padding:0 3px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px;margin:12px 0 28px}
+.pola{position:relative;display:block;width:100%;text-align:left;background:#fffaf0;color:#0b3a53;border:0;border-radius:6px;padding:8px 8px 12px;box-shadow:var(--shadow);cursor:pointer;transition:transform .15s ease}
+.pola:nth-child(3n+1){transform:rotate(-1.6deg)}
+.pola:nth-child(3n+2){transform:rotate(1.2deg)}
+.pola:focus-visible{outline:4px solid var(--coral);outline-offset:3px}
+.pola .ph{aspect-ratio:4/5;border-radius:3px;overflow:hidden;background:linear-gradient(#bfeaf0,#7fd3e3);display:grid;place-items:center;font:700 44px Fredoka,sans-serif;color:#0b3a53}
+.pola .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.pola .num{position:absolute;top:2px;left:2px;background:var(--coral);color:#fff;font:700 15px Fredoka,sans-serif;border-radius:999px;min-width:34px;height:34px;display:grid;place-items:center;padding:0 8px;box-shadow:0 2px 0 rgba(0,0,0,.15)}
+.pola .nm{font:600 17px/1.15 Fredoka,sans-serif;margin-top:8px;overflow-wrap:anywhere}
+.pola .nt{font-size:13px;color:#3f6577;margin-top:2px;overflow-wrap:anywhere}
+.pola.picked{transform:rotate(0) scale(1.03);box-shadow:0 0 0 4px var(--coral),0 0 0 8px var(--sun),var(--shadow)}
+.pola.picked::after{content:"Your vote";position:absolute;right:6px;top:6px;background:var(--sun);color:#0b3a53;font-weight:800;font-size:13px;border-radius:999px;padding:4px 10px}
+.pola[disabled]{cursor:default}
+@media(max-width:420px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
+
+/* Results */
+.res{display:grid;gap:10px;margin-top:10px}
+.bar{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center}
+.bar img,.bar .tn{width:44px;height:44px;border-radius:10px;object-fit:cover;background:#bfeaf0;display:grid;place-items:center;font:700 16px Fredoka,sans-serif;color:#0b3a53}
+.bar .lbl{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .trk{height:12px;border-radius:999px;background:var(--line);margin-top:4px;overflow:hidden}
+.bar .fill{height:100%;background:linear-gradient(90deg,var(--sea),var(--sea2));border-radius:999px;transition:width .6s ease}
+.bar.win .fill{background:linear-gradient(90deg,var(--coral),var(--sun))}
+.bar .n{font:700 18px Fredoka,sans-serif;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.winner{display:flex;gap:14px;align-items:center;margin:10px 0}
+.winner img,.winner .tn{width:84px;height:84px;border-radius:14px;object-fit:cover;background:#bfeaf0;flex:none;display:grid;place-items:center;font:700 30px Fredoka,sans-serif;color:#0b3a53}
+
+/* Controls */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:12px;border:2px solid transparent;font-weight:800;cursor:pointer;text-decoration:none}
+.btn.pri{background:var(--coral);color:#fff}
+.btn.sea{background:var(--sea);color:#fff}
+.btn.ghost{background:transparent;border-color:var(--sea);color:var(--ink)}
+.btn.danger{background:transparent;border-color:#c0392b;color:#c0392b}
+.btn[disabled]{opacity:.5;cursor:default}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+label{font-weight:800;display:block;margin:12px 0 6px}
+input[type=text],input[type=password],input[type=number]{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:var(--sand);color:var(--ink);min-height:44px}
+.seg{display:inline-flex;border:2px solid var(--sea);border-radius:14px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--ink);padding:10px 14px;min-height:44px;font-weight:800;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--sea);color:#fff}
+.list{display:grid;gap:10px}
+.item{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px;border-radius:14px;background:var(--sand)}
+.item img,.item .tn{width:56px;height:56px;border-radius:10px;object-fit:cover;background:#bfeaf0;display:grid;place-items:center;font:700 20px Fredoka,sans-serif;color:#0b3a53}
+.item .meta{font-size:14px;color:var(--ink2)}
+.preview{width:120px;height:150px;border-radius:10px;object-fit:cover;background:#bfeaf0;display:block}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120%);background:var(--deep);color:#f7e8c9;padding:12px 18px;border-radius:999px;font-weight:800;box-shadow:var(--shadow);transition:transform .25s ease;z-index:50;max-width:calc(100vw - 32px);text-align:center}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.foot{padding:24px 0 48px;font-size:14px;color:var(--ink2)}
+.hide{display:none!important}

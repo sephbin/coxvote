@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
+<title>Dress-up vote: QR poster</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  @page{size:A4;margin:0}
+  body{background:#e9dcc0}
+  .sheet{width:min(210mm,100%);min-height:297mm;margin:16px auto;background:#f8e2b1;color:#0b3a53;display:flex;flex-direction:column;box-shadow:var(--shadow);overflow:hidden}
+  .sheet .scene{padding:14mm 14mm 8mm;height:max(270px,calc(min(210mm,100vw) / 2.85));--imgh:max(270px,calc(min(210mm,100vw) / 2.85))}
+  .sheet h1{font-size:clamp(34px,9vw,62px)}
+  .sheet .kicker{font-size:20px}
+  .body{flex:1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:4mm 14mm 14mm}
+  .qr{width:min(120mm,80vw);aspect-ratio:1;background:#fff;border-radius:18px;padding:10px;box-shadow:var(--shadow);transform:rotate(-1.2deg)}
+  .qr img{width:100%;height:100%;display:block}
+  .cta{font:700 clamp(30px,7vw,48px)/1.05 Fredoka,sans-serif;margin:10mm 0 3mm}
+  .url{font-weight:800;font-size:20px;overflow-wrap:anywhere}
+  .steps{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:8mm;font-weight:800}
+  .steps span{background:#fffaf0;border-radius:999px;padding:8px 14px}
+  .noprint{text-align:center;margin:16px}
+  @media print{body{background:#fff}.sheet{margin:0;box-shadow:none;width:210mm;height:297mm}.noprint{display:none}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<div class="noprint"><button class="btn pri" type="button" id="print">Print this poster</button></div>
+<div class="sheet">
+  <header class="scene">
+    <div class="sun" aria-hidden="true"></div>
+    <div class="wrap" style="padding:0">
+      <h1 id="title">Cox Goes Coastal</h1>
+      <p class="kicker">Dress-up competition</p>
+    </div>
+  </header>
+  <div class="body">
+    <div class="qr"><img src="/qr.svg" alt="QR code for the voting page"></div>
+    <div class="cta">Scan to vote for the best costume</div>
+    <div class="url" id="url"></div>
+    <div class="steps"><span>1. Scan</span><span>2. Tap your favourite</span><span>3. Done</span></div>
+  </div>
+</div>
+<script src="/static/common.js"></script>
+<script>
+{
+  document.getElementById("url").textContent = location.host;
+  document.getElementById("print").addEventListener("click", () => window.print());
+  Vote.api("/api/state").then((d) => { document.getElementById("title").textContent = d.title; }).catch(() => {});
+}
+</script>
+</body>
+</html>

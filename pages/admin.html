@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
+<title>Dress-up vote: admin controls</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#7fd3e3">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .stat{font:700 28px Fredoka,sans-serif}
+  .stats{display:flex;gap:24px;flex-wrap:wrap;margin-top:8px}
+  .qrbox{display:grid;grid-template-columns:160px minmax(0,1fr);gap:16px;align-items:center}
+  .qrbox button{border:0;padding:0;background:none;cursor:zoom-in;display:block}
+  .qrbox img{width:160px;height:160px;background:#fff;border-radius:12px;display:block}
+  @media(max-width:520px){.qrbox{grid-template-columns:1fr}.qrbox button{width:100%}.qrbox img{width:100%;height:auto;aspect-ratio:1}}
+  .qrfull{position:fixed;inset:0;z-index:50;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;cursor:zoom-out;color:#0b3a53}
+  .qrfull img{width:min(94vw,86vh);height:auto;aspect-ratio:1}
+  .qrfull p{font:700 24px Fredoka,sans-serif;margin:0;text-align:center}
+  .counts{font-size:14px;color:var(--ink2)}
+  .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .acts .btn{padding:8px 12px;min-height:40px;font-size:14px}
+  .file{position:relative;overflow:hidden}
+  .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+  select{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:var(--sand);color:var(--ink);min-height:44px}
+  .acts select{width:auto;padding:8px 10px;min-height:40px;font-size:14px}
+  .back{display:inline-flex;align-items:center;gap:6px;margin-bottom:10px;padding:6px 14px;border-radius:999px;background:rgba(255,250,240,.75);color:#0b3a53;font-weight:800;font-size:14px;text-decoration:none;min-height:36px}
+  .back:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+  .rtable{width:100%;border-collapse:collapse;margin-top:6px}
+  .rtable td{padding:6px 0;border-bottom:1px solid var(--line)}
+  .rtable td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:800;white-space:nowrap}
+</style>
+</head>
+<body>
+<header class="scene">
+  <div class="sun" aria-hidden="true"></div>
+  <div class="wrap">
+    <a class="back" href="/">&larr; Back to the voting page</a>
+    <h1>Admin controls</h1>
+    <p class="kicker">Add the costumes, open the vote, and reveal the winners.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- PIN -->
+  <section id="gate" class="panel hide">
+    <h2>Enter the PIN</h2>
+    <form id="pinForm">
+      <label for="pin">Admin PIN</label>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" required>
+      <p id="pinErr" class="small" style="color:#c0392b"></p>
+      <button class="btn pri" type="submit">Unlock</button>
+    </form>
+  </section>
+
+  <div id="app" class="hide">
+    <!-- Voting -->
+    <section class="panel">
+      <h2>Voting</h2>
+      <div class="row" style="margin-top:12px">
+        <div class="seg" role="group" aria-label="Voting status">
+          <button type="button" data-status="setup">Not open yet</button>
+          <button type="button" data-status="open">Open</button>
+          <button type="button" data-status="closed">Closed</button>
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button id="revealBtn" type="button" class="btn ghost"></button>
+      </div>
+      <p id="revealHint" class="muted small"></p>
+      <div class="stats">
+        <div><div class="stat" id="sVoters">0</div><div class="muted small">phones voted</div></div>
+        <div><div class="stat" id="sEntrants">0</div><div class="muted small">entrants</div></div>
+      </div>
+    </section>
+
+    <!-- Add entrant -->
+    <section class="panel">
+      <h2>Add an entrant</h2>
+      <form id="addForm">
+        <div class="row" style="margin-top:12px;align-items:flex-start">
+          <img id="prev" class="preview hide" alt="Photo preview">
+          <span class="btn sea file">Take or choose photo<input id="photo" type="file" accept="image/*" capture="environment" aria-label="Take or choose photo"></span>
+        </div>
+        <label for="ecat">Category</label>
+        <select id="ecat" required></select>
+        <label for="ename">Name</label>
+        <input id="ename" type="text" maxlength="60" placeholder="Sam Lee, or a group name" required>
+        <label for="enote">Costume (optional)</label>
+        <input id="enote" type="text" maxlength="120" placeholder="Lifeguard on duty">
+        <div class="row" style="margin-top:14px">
+          <button id="addBtn" class="btn pri" type="submit">Add entrant</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Entrants -->
+    <section class="panel">
+      <h2>Entrants</h2>
+      <p class="muted small">Numbers show on guests' phones so people can find a costume quickly. Each entrant is in one category. Moving an entrant clears the votes they already have.</p>
+      <div id="elist" class="list"></div>
+    </section>
+
+    <!-- Results -->
+    <section class="panel">
+      <h2>Live results</h2>
+      <p class="muted small">Only you see these until you show results to guests.</p>
+      <div id="rlist"></div>
+    </section>
+
+    <!-- Categories -->
+    <section class="panel">
+      <h2>Categories</h2>
+      <p class="muted small">Guests vote once in each category, choosing from that category's entrants. To remove a category, move or remove its entrants first.</p>
+      <div id="clist" class="list" style="margin-top:10px"></div>
+      <form id="catForm" class="row" style="margin-top:12px">
+        <input id="cname" type="text" maxlength="40" placeholder="Best group" style="flex:1" aria-label="New category name">
+        <button class="btn sea" type="submit">Add category</button>
+      </form>
+    </section>
+
+    <!-- Share -->
+    <section class="panel">
+      <h2>Share with guests</h2>
+      <div class="qrbox" style="margin-top:12px">
+        <button type="button" id="qrBtn" aria-label="Show the QR code full screen"><img src="/qr.svg" alt="QR code that opens the voting page"></button>
+        <div>
+          <p>Guests scan this to vote. The link is <strong id="link"></strong></p>
+          <p class="muted small">Tap the code to show it full screen so guests can scan your phone.</p>
+          <div class="row">
+            <a class="btn sea" href="/poster" target="_blank" rel="noopener">Print QR poster</a>
+            <a class="btn ghost" href="/screen" target="_blank" rel="noopener">Open big screen</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Housekeeping -->
+    <section class="panel">
+      <h2>Settings</h2>
+      <form id="titleForm" class="row" style="margin-top:8px">
+        <input id="ttl" type="text" maxlength="60" style="flex:1" aria-label="Competition name">
+        <button class="btn ghost" type="submit">Rename</button>
+      </form>
+      <div class="row" style="margin-top:16px">
+        <button id="resetVotes" type="button" class="btn danger">Clear all votes</button>
+        <button id="resetAll" type="button" class="btn danger">Start over</button>
+        <button id="lock" type="button" class="btn ghost">Lock this phone</button>
+      </div>
+      <p class="muted small">Clear all votes keeps the entrants. Start over removes entrants, photos and votes.</p>
+    </section>
+  </div>
+</main>
+
+<script src="/static/common.js"></script>
+<script>
+{
+  const V = Vote, el = V.el;
+  const $ = (id) => document.getElementById(id);
+  let S = null, photo = null, saving = false;
+
+  $("link").textContent = location.host;
+
+  function showGate(msg) {
+    $("gate").classList.remove("hide"); $("app").classList.add("hide");
+    $("pinErr").textContent = msg || "";
+  }
+
+  function call(path, body) {
+    return V.api(path, { admin: true, body }).catch((e) => {
+      if (e.status === 401) { V.pin(null); showGate("That PIN didn't work."); }
+      throw e;
+    });
+  }
+
+  function load() {
+    if (!V.pin()) { showGate(); return; }
+    call("/api/admin/state").then((d) => {
+      S = d; $("gate").classList.add("hide"); $("app").classList.remove("hide"); render();
+    }).catch((e) => { if (e.status !== 401) V.toast(e.message); });
+  }
+
+  function catName(id) { const c = S.categories.find((x) => x.id === id); return c ? c.name : ""; }
+
+  function render() {
+    document.querySelectorAll("[data-status]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.status === S.status)));
+    $("revealBtn").textContent = S.reveal ? "Hide results from guests" : "Show results to guests";
+    $("revealHint").textContent = S.reveal ? "Guests can see the winners on their phones now." : "Guests can't see vote counts yet.";
+    $("sVoters").textContent = S.voters;
+    $("sEntrants").textContent = S.entrants.length;
+    if (document.activeElement !== $("ttl")) $("ttl").value = S.title;
+
+    const counts = {};
+    S.results.forEach((r) => r.rows.forEach((x) => { counts[x.id] = x.n; }));
+
+    // Category picker on the add form: keep the current choice across refreshes.
+    const sel = $("ecat"), keep = sel.value;
+    if (document.activeElement !== sel) {
+      sel.replaceChildren(...S.categories.map((c) => el("option", { value: String(c.id), text: c.name })));
+      if (S.categories.some((c) => String(c.id) === keep)) sel.value = keep;
+    }
+
+    const entrantRow = (e) => el("div", { cls: "item" }, [
+      V.thumb(e),
+      el("div", null, [el("div", { style: "font-weight:800", text: "#" + e.num + " " + e.name }),
+        e.note ? el("div", { cls: "meta", text: e.note }) : null,
+        el("div", { cls: "counts", text: (counts[e.id] || 0) + ((counts[e.id] || 0) === 1 ? " vote" : " votes") })]),
+      el("div", { cls: "acts" }, [
+        S.categories.length > 1 ? el("select", { "aria-label": "Category for " + e.name, onchange: (ev) => moveEntrant(e, ev.target) },
+          S.categories.map((c) => el("option", { value: String(c.id), selected: c.id === e.category, text: c.name }))) : null,
+        el("button", { type: "button", cls: "btn ghost", text: "Rename", onclick: () => renameEntrant(e) }),
+        el("label", { cls: "btn ghost file", style: "margin:0" }, ["Photo", el("input", { type: "file", accept: "image/*", capture: "environment", "aria-label": "New photo for " + e.name, onchange: (ev) => rephoto(e, ev.target) })]),
+        el("button", { type: "button", cls: "btn danger", text: "Remove", onclick: () => removeEntrant(e) })
+      ])
+    ]);
+
+    $("elist").replaceChildren(...(S.entrants.length ? S.categories.flatMap((c) => {
+      const mine = S.entrants.filter((e) => e.category === c.id);
+      return [el("h3", { text: c.name + " (" + mine.length + ")", style: "margin:10px 0 0" }),
+        ...(mine.length ? mine.map(entrantRow) : [el("p", { cls: "muted small", text: "No entrants in this category yet." })])];
+    }) : [el("p", { cls: "muted", text: "No entrants yet. Add the first one above." })]));
+
+    $("rlist").replaceChildren(...S.results.map((r) => {
+      const max = Math.max(1, ...r.rows.map((x) => x.n));
+      return el("div", { style: "margin-top:12px" }, [
+        el("h3", { text: catName(r.category) + " (" + r.total + (r.total === 1 ? " vote)" : " votes)") }),
+        r.rows.length ? null : el("p", { cls: "muted small", text: "No entrants in this category yet." }),
+        el("div", { cls: "res" }, r.rows.slice(0, 5).map((x) => {
+          const e = S.entrants.find((y) => y.id === x.id);
+          return el("div", { cls: "bar" + (r.winners.includes(x.id) ? " win" : "") }, [
+            V.thumb(e),
+            el("div", null, [el("div", { cls: "lbl", text: "#" + e.num + " " + e.name }),
+              el("div", { cls: "trk" }, [el("div", { cls: "fill", style: "width:" + Math.round(100 * x.n / max) + "%" })])]),
+            el("div", { cls: "n", text: String(x.n) })]);
+        }))
+      ]);
+    }));
+
+    $("clist").replaceChildren(...S.categories.map((c) => el("div", { cls: "item", style: "grid-template-columns:minmax(0,1fr) auto" }, [
+      el("div", { style: "font-weight:800", text: c.name }),
+      el("div", { cls: "acts" }, [
+        el("button", { type: "button", cls: "btn ghost", text: "Rename", onclick: () => renameCat(c) }),
+        S.categories.length > 1 ? el("button", { type: "button", cls: "btn danger", text: "Remove", onclick: () => removeCat(c) }) : null])
+    ])));
+  }
+
+  // Full-screen QR: tap anywhere or press Escape to close.
+  $("qrBtn").addEventListener("click", () => {
+    const box = el("div", { cls: "qrfull", role: "dialog", "aria-modal": "true", "aria-label": "QR code to vote", tabindex: "-1" }, [
+      el("img", { src: "/qr.svg", alt: "QR code that opens the voting page" }),
+      el("p", { text: "Scan to vote" }),
+      el("p", { cls: "muted small", style: "font:inherit", text: "Tap anywhere to close" })]);
+    const close = () => { box.remove(); document.removeEventListener("keydown", onKey); $("qrBtn").focus(); };
+    const onKey = (ev) => { if (ev.key === "Escape") close(); };
+    box.addEventListener("click", close);
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(box); box.focus();
+  });
+
+  // PIN
+  $("pinForm").addEventListener("submit", (ev) => { ev.preventDefault(); V.pin($("pin").value.trim()); $("pin").value = ""; load(); });
+  $("lock").addEventListener("click", () => { V.pin(null); showGate(); });
+
+  // Status and reveal
+  document.querySelectorAll("[data-status]").forEach((b) => b.addEventListener("click", () => {
+    const s = b.dataset.status;
+    if (s === "setup" && S.status !== "setup" && !confirm("Set voting back to 'not open yet'? Votes so far are kept.")) return;
+    call("/api/admin/status", { status: s }).then(() => { V.toast(s === "open" ? "Voting is open" : s === "closed" ? "Voting is closed" : "Voting not open yet"); load(); }).catch((e) => V.toast(e.message));
+  }));
+  $("revealBtn").addEventListener("click", () => {
+    if (!S.reveal && S.status === "open" && !confirm("Voting is still open. Show results to guests anyway?")) return;
+    call("/api/admin/reveal", { reveal: !S.reveal }).then(load).catch((e) => V.toast(e.message));
+  });
+
+  // Add entrant
+  $("photo").addEventListener("change", (ev) => {
+    const f = ev.target.files[0]; if (!f) return;
+    V.shrinkPhoto(f).then((p) => { photo = p; $("prev").src = p.preview; $("prev").classList.remove("hide"); }).catch((e) => V.toast(e.message));
+  });
+  $("addForm").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    if (saving) return;
+    const name = $("ename").value.trim();
+    if (!name) { $("ename").focus(); return; }
+    saving = true; $("addBtn").disabled = true; $("addBtn").textContent = "Adding…";
+    const category = Number($("ecat").value);
+    call("/api/admin/entrant", { name, category, note: $("enote").value.trim(), photo: photo ? photo.b64 : null, thumb: photo ? photo.thumb : null })
+      .then((r) => {
+        V.toast("Added #" + r.num + " " + name + " to " + catName(category));
+        $("addForm").reset(); $("ecat").value = String(category); photo = null; $("prev").classList.add("hide"); load();
+      })
+      .catch((e) => V.toast(e.message))
+      .finally(() => { saving = false; $("addBtn").disabled = false; $("addBtn").textContent = "Add entrant"; });
+  });
+
+  function renameEntrant(e) {
+    const name = prompt("Name for #" + e.num, e.name); if (name == null) return;
+    const note = prompt("Costume (optional)", e.note || "");
+    const body = { name: name.trim() }; if (note != null) body.note = note.trim();
+    call("/api/admin/entrant/" + e.id, body).then(load).catch((x) => V.toast(x.message));
+  }
+  function moveEntrant(e, select) {
+    const to = Number(select.value);
+    if (to === e.category) return;
+    if ((counts0(e) > 0) && !confirm("Move #" + e.num + " " + e.name + " to " + catName(to) + "? Their " + counts0(e) + " vote(s) in " + catName(e.category) + " will be cleared.")) {
+      select.value = String(e.category); return;
+    }
+    call("/api/admin/entrant/" + e.id, { category: to }).then(() => { V.toast("Moved to " + catName(to)); load(); })
+      .catch((x) => { select.value = String(e.category); V.toast(x.message); });
+  }
+  function counts0(e) {
+    const r = S.results.find((x) => x.category === e.category);
+    const row = r && r.rows.find((x) => x.id === e.id);
+    return row ? row.n : 0;
+  }
+  function rephoto(e, input) {
+    const f = input.files[0]; if (!f) return;
+    V.shrinkPhoto(f).then((p) => call("/api/admin/entrant/" + e.id, { photo: p.b64, thumb: p.thumb })).then(() => { V.toast("Photo updated"); load(); }).catch((x) => V.toast(x.message));
+  }
+  function removeEntrant(e) {
+    if (!confirm("Remove #" + e.num + " " + e.name + "? Their votes are removed too.")) return;
+    call("/api/admin/entrant/" + e.id, { delete: true }).then(load).catch((x) => V.toast(x.message));
+  }
+
+  // Categories
+  $("catForm").addEventListener("submit", (ev) => {
+    ev.preventDefault(); const name = $("cname").value.trim(); if (!name) return;
+    call("/api/admin/category", { name }).then(() => { $("cname").value = ""; load(); }).catch((x) => V.toast(x.message));
+  });
+  function renameCat(c) {
+    const name = prompt("Category name", c.name); if (name == null) return;
+    call("/api/admin/category/" + c.id, { name: name.trim() }).then(load).catch((x) => V.toast(x.message));
+  }
+  function removeCat(c) {
+    if (!confirm("Remove the category '" + c.name + "' and its votes?")) return;
+    call("/api/admin/category/" + c.id, { delete: true }).then(load).catch((x) => V.toast(x.message));
+  }
+
+  // Settings
+  $("titleForm").addEventListener("submit", (ev) => {
+    ev.preventDefault(); call("/api/admin/title", { title: $("ttl").value.trim() }).then(() => { V.toast("Renamed"); load(); }).catch((x) => V.toast(x.message));
+  });
+  $("resetVotes").addEventListener("click", () => {
+    if (!confirm("Clear every vote? Entrants stay. This can't be undone.")) return;
+    call("/api/admin/reset-votes", {}).then(() => { V.toast("Votes cleared"); load(); }).catch((x) => V.toast(x.message));
+  });
+  $("resetAll").addEventListener("click", () => {
+    if (!confirm("Start over? This removes every entrant, photo and vote, and can't be undone.")) return;
+    call("/api/admin/reset-all", {}).then(() => { V.toast("Cleared"); load(); }).catch((x) => V.toast(x.message));
+  });
+
+  V.poll(load, 5000);
+}
+</script>
+</body>
+</html>

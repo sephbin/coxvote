@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
+<title>Dress-up vote: big screen</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  body{min-height:100vh;display:flex;flex-direction:column}
+  .scene{padding:22px 0 24px;height:clamp(270px,calc(100vw / 2.85),40vh)}
+  .scene h1{font-size:clamp(36px,5vw,72px)}
+  .stage{flex:1;display:grid;grid-template-columns:minmax(260px,32vw) minmax(0,1fr);gap:clamp(18px,3vw,48px);padding:0 max(4vw,16px) 32px;align-items:start}
+  .qrcard{background:#fffaf0;color:#0b3a53;border-radius:22px;padding:22px;text-align:center;box-shadow:var(--shadow);transform:rotate(-1.5deg)}
+  .qrcard img{width:100%;height:auto;aspect-ratio:1;display:block}
+  .qrcard .big{font:700 clamp(26px,2.6vw,40px)/1.1 Fredoka,sans-serif;margin-top:10px}
+  .qrcard .url{font-weight:800;font-size:clamp(15px,1.3vw,20px);overflow-wrap:anywhere;margin-top:6px}
+  .board h2{font-size:clamp(24px,2.4vw,38px);margin:4px 0 10px}
+  .cats{display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+  .board .bar{grid-template-columns:64px minmax(0,1fr) auto}
+  .board .bar img,.board .bar .tn{width:64px;height:64px;font-size:22px}
+  .board .lbl{font-size:clamp(17px,1.5vw,24px)}
+  .board .trk{height:16px}
+  .board .n{font-size:clamp(22px,2vw,32px)}
+  .count{font:700 clamp(60px,9vw,140px)/1 Fredoka,sans-serif;color:var(--sea)}
+  .status{display:inline-block;border-radius:999px;padding:6px 14px;font-weight:800;margin-bottom:12px}
+  .status.open{background:var(--sea);color:#fff}.status.closed{background:var(--deep);color:#f7e8c9}.status.setup{background:var(--sun);color:#0b3a53}
+  .tools{position:fixed;right:12px;bottom:12px;display:flex;gap:8px;opacity:.35}
+  .tools:hover,.tools:focus-within{opacity:1}
+  @media(max-width:760px){.stage{grid-template-columns:1fr}.qrcard{width:100%;max-width:560px;justify-self:center;padding:16px;transform:rotate(-1deg)}}
+</style>
+</head>
+<body>
+<header class="scene">
+  <div class="sun" aria-hidden="true"></div>
+  <div class="wrap" style="max-width:none;padding:0 max(4vw,16px)">
+    <h1 id="title">Cox Goes Coastal</h1>
+    <p class="kicker" style="font-size:clamp(16px,1.5vw,22px)">Dress-up competition</p>
+  </div>
+</header>
+
+<div id="gate" class="wrap hide">
+  <form id="pinForm" class="panel">
+    <h2>Enter the PIN</h2>
+    <label for="pin">Admin PIN</label>
+    <input id="pin" type="password" inputmode="numeric" required>
+    <p id="pinErr" class="small" style="color:#c0392b"></p>
+    <button class="btn pri" type="submit">Show the screen</button>
+  </form>
+</div>
+
+<main id="stage" class="stage hide">
+  <aside class="qrcard">
+    <img src="/qr.svg" alt="QR code for the voting page">
+    <div class="big">Scan to vote</div>
+    <div class="url" id="url"></div>
+  </aside>
+  <section class="board" aria-live="polite">
+    <span id="status" class="status setup"></span>
+    <div id="board"></div>
+  </section>
+</main>
+
+<div class="tools">
+  <button id="mode" class="btn ghost" type="button"></button>
+  <button id="full" class="btn ghost" type="button">Full screen</button>
+</div>
+
+<script src="/static/common.js"></script>
+<script>
+{
+  const V = Vote, el = V.el;
+  const $ = (id) => document.getElementById(id);
+  let S = null;
+  let showResults = false;
+  try { showResults = localStorage.getItem("coxvote.screenResults") === "1"; } catch (e) {}
+
+  $("url").textContent = location.host;
+
+  function gate(msg) { $("gate").classList.remove("hide"); $("stage").classList.add("hide"); $("pinErr").textContent = msg || ""; }
+
+  function load() {
+    if (!V.pin()) { gate(); return; }
+    V.api("/api/admin/state", { admin: true }).then((d) => { S = d; $("gate").classList.add("hide"); $("stage").classList.remove("hide"); render(); })
+      .catch((e) => { if (e.status === 401) { V.pin(null); gate("That PIN didn't work."); } });
+  }
+
+  function render() {
+    $("title").textContent = S.title;
+    const st = $("status");
+    st.className = "status " + S.status;
+    st.textContent = S.status === "open" ? "Voting is open" : S.status === "closed" ? "Voting has closed" : "Voting opens soon";
+    $("mode").textContent = showResults ? "Hide results" : "Show results";
+    const board = $("board");
+    if (!showResults) {
+      const total = S.results.reduce((s, r) => s + r.total, 0);
+      board.replaceChildren(
+        el("div", { cls: "count", text: String(S.voters) }),
+        el("h2", { text: (S.voters === 1 ? "phone has" : "phones have") + " voted so far" }),
+        el("p", { cls: "muted", style: "font-size:20px", text: S.entrants.length + (S.entrants.length === 1 ? " entrant" : " entrants") + " · " + total + (total === 1 ? " vote" : " votes") + " across " + S.categories.length + (S.categories.length === 1 ? " category" : " categories") }));
+      return;
+    }
+    board.replaceChildren(el("div", { cls: "cats" }, S.results.map((r) => {
+      const c = S.categories.find((x) => x.id === r.category);
+      const max = Math.max(1, ...r.rows.map((x) => x.n));
+      return el("div", null, [
+        el("h2", { text: c ? c.name : "" }),
+        el("div", { cls: "res" }, r.rows.slice(0, 5).map((x) => {
+          const e = S.entrants.find((y) => y.id === x.id);
+          return el("div", { cls: "bar" + (r.winners.includes(x.id) ? " win" : "") }, [
+            V.thumb(e),
+            el("div", null, [el("div", { cls: "lbl", text: "#" + e.num + " " + e.name }),
+              el("div", { cls: "trk" }, [el("div", { cls: "fill", style: "width:" + Math.round(100 * x.n / max) + "%" })])]),
+            el("div", { cls: "n", text: String(x.n) })]);
+        }))
+      ]);
+    })));
+  }
+
+  $("pinForm").addEventListener("submit", (ev) => { ev.preventDefault(); V.pin($("pin").value.trim()); $("pin").value = ""; load(); });
+  $("mode").addEventListener("click", () => {
+    showResults = !showResults;
+    try { localStorage.setItem("coxvote.screenResults", showResults ? "1" : "0"); } catch (e) {}
+    if (S) render();
+  });
+  $("full").addEventListener("click", () => { const d = document.documentElement; (d.requestFullscreen ? d.requestFullscreen() : Promise.reject()).catch(() => {}); });
+
+  V.poll(load, 4000);
+}
+</script>
+</body>
+</html>
