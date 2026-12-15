@@ -119,14 +119,13 @@
 
   <!-- Landing view: what this is, how to vote, and the categories -->
   <div id="home" class="hide">
-    <!-- Treasure hunt: only shown once the organisers have written clues -->
-    <section id="hunt" class="panel hunt hide" aria-labelledby="huntH">
-      <div class="huntHead"><h2 id="huntH">Treasure hunt</h2><span id="huntCount" class="pill done hide"></span></div>
-      <div id="alertNote" class="alertnote hide"></div>
-      <p class="muted small" style="margin:10px 0 0">New clues show up here by themselves while this page is open.</p>
-      <div id="clues" class="clues" aria-live="polite"></div>
-    </section>
+    <!-- Two tabs once the organisers have written treasure hunt clues -->
+    <nav id="homeTabs" class="tabs main hide" role="tablist" aria-label="Sections">
+      <button type="button" role="tab" id="tabBtnVote" aria-controls="voteTab" aria-selected="true">Costume vote</button>
+      <button type="button" role="tab" id="tabBtnHunt" aria-controls="huntTab" aria-selected="false" tabindex="-1">Treasure hunt<span id="huntBadge" class="badge hide"></span></button>
+    </nav>
 
+    <div id="voteTab" role="tabpanel" aria-labelledby="tabBtnVote">
     <section id="howto" class="panel howto" aria-labelledby="howH">
       <h2 id="howH">How to vote</h2>
       <ol class="steps">
@@ -142,6 +141,17 @@
 
     <h2 class="homeh">Categories</h2>
     <div id="cats" class="cats"></div>
+    </div>
+
+    <!-- Treasure hunt: only shown once the organisers have written clues -->
+    <div id="huntTab" role="tabpanel" aria-labelledby="tabBtnHunt" class="hide">
+    <section id="hunt" class="panel hunt" aria-labelledby="huntH">
+      <div class="huntHead"><h2 id="huntH">Treasure hunt</h2><span id="huntCount" class="pill done hide"></span></div>
+      <div id="alertNote" class="alertnote hide"></div>
+      <p class="muted small" style="margin:10px 0 0">New clues show up here by themselves while this page is open.</p>
+      <div id="clues" class="clues" aria-live="polite"></div>
+    </section>
+    </div>
   </div>
 
   <!-- Category view: the polaroids for one category -->
@@ -163,6 +173,7 @@
   const V = Vote, el = V.el;
   const voter = V.voterId();
   // cat: the open category, or null for the landing view (kept across a refresh via history).
+  let tab = location.hash === "#hunt" ? "hunt" : "vote"; // which tab of the landing view
   let S = null, cat = (history.state && history.state.cat != null) ? history.state.cat : null, busy = false;
   let viewing = null; // entrant id shown in the big viewer, or null
 
@@ -243,10 +254,14 @@
     $("title").textContent = S.title;
     banner();
     const home = cat == null;
+    $("banner").classList.toggle("hide", home && tab === "hunt"); // the voting banner is noise on the hunt tab
     $("home").classList.toggle("hide", !home);
     $("catView").classList.toggle("hide", home);
     $("results").classList.toggle("hide", !home);
-    if (home) { renderResults(); renderHome(); renderHunt(); } else { renderTabs(); renderGrid(); }
+    if (home) {
+      renderHomeTabs(); renderResults(); renderHome(); renderHunt();
+      if (tab === "hunt") $("results").classList.add("hide"); // winners live on the voting tab
+    } else { renderTabs(); renderGrid(); }
     renderViewer();
   }
 
@@ -312,8 +327,49 @@
   // alerts are on, and explains what to do if the guest said no or is on an iPhone.
   let alertState = null, huntSig = "", synced = false, lastClues = null, scrolled = false;
   const seenKey = "coxvote.clueSeen";
+  // newSince: when they last looked at the hunt before this visit (marks clues "New"). seenMax: the latest
+  // clue they've looked at so far, which drives the count on the Treasure hunt tab.
   let newSince = null;
   try { const v = localStorage.getItem(seenKey); newSince = v == null ? null : Number(v); } catch (e) { /* private mode */ }
+  let seenMax = newSince || 0;
+
+  function markSeen() {
+    if (!S.hunt || !S.hunt.clues.length) return;
+    seenMax = Math.max(seenMax, ...S.hunt.clues.map((c) => c.sent_at));
+    try { localStorage.setItem(seenKey, String(seenMax)); } catch (e) { /* private mode */ }
+  }
+
+  // Two tabs on the landing view, shown once the organisers have written clues. A badge on the hunt tab
+  // counts clues released since they last looked, so a guest voting on the other tab knows to check.
+  function renderHomeTabs() {
+    const on = !!S.hunt && S.hunt.total > 0;
+    if (!on) tab = "vote";
+    $("homeTabs").classList.toggle("hide", !on);
+    ["vote", "hunt"].forEach((t) => {
+      const b = $(t === "vote" ? "tabBtnVote" : "tabBtnHunt");
+      b.setAttribute("aria-selected", String(t === tab)); b.tabIndex = t === tab ? 0 : -1;
+      $(t + "Tab").classList.toggle("hide", t !== tab);
+    });
+    if (tab === "hunt") markSeen();
+    const unseen = on && tab !== "hunt" ? S.hunt.clues.filter((c) => c.sent_at > seenMax).length : 0;
+    $("huntBadge").textContent = unseen ? unseen + " new" : "";
+    $("huntBadge").classList.toggle("hide", !unseen);
+  }
+  function setTab(name, focus) {
+    tab = name; render();
+    if (focus) $(name === "vote" ? "tabBtnVote" : "tabBtnHunt").focus();
+  }
+  $("tabBtnVote").addEventListener("click", () => setTab("vote"));
+  $("tabBtnHunt").addEventListener("click", () => setTab("hunt"));
+  ["tabBtnVote", "tabBtnHunt"].forEach((id) => $(id).addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") { ev.preventDefault(); setTab(tab === "vote" ? "hunt" : "vote", true); }
+  }));
+
+  // "7:32 pm" for today's clues; the weekday is added for anything older, so every clue has a clear time.
+  function clueTime(ms) {
+    const d = new Date(ms), t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], { weekday: "short" }) + " " + t;
+  }
 
   function alertNote() {
     const note = $("alertNote"), st = alertState;
@@ -344,10 +400,8 @@
   }
 
   function renderHunt() {
-    const sec = $("hunt"), h = S.hunt;
-    const on = !!h && h.total > 0;
-    sec.classList.toggle("hide", !on);
-    if (!on) return;
+    const h = S.hunt;
+    if (!h || h.total === 0) return;
     const sig = JSON.stringify([h.total, h.clues.map((c) => [c.id, c.text, c.photo]), alertState]);
     if (sig === huntSig) return; // nothing changed: don't rebuild (and re-flash) the photos
     huntSig = sig;
@@ -361,13 +415,11 @@
         el("div", { cls: "ch" }, [
           el("span", { cls: "pill done", text: "Clue " + c.n }),
           fresh ? el("span", { cls: "pill new", text: "New" }) : null,
-          el("time", { text: new Date(c.sent_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) })]),
+          el("time", { datetime: new Date(c.sent_at).toISOString(), title: new Date(c.sent_at).toLocaleString(), text: "Released " + clueTime(c.sent_at) })]),
         el("p", { cls: "ct", text: c.text }),
         c.photo ? el("a", { href: c.photo, target: "_blank", rel: "noopener", "aria-label": "Open the picture for clue " + c.n },
           [el("img", { src: c.photo, alt: "Picture for clue " + c.n, loading: "lazy", decoding: "async" })]) : null]);
     }) : [el("p", { cls: "muted", style: "margin:4px 0 0", text: "No clues yet. The first one is on its way." })]));
-    // Remember what they've seen, so a clue that lands later shows as new. (Reloading clears the New tags.)
-    if (h.clues.length) { try { localStorage.setItem(seenKey, String(Math.max(...h.clues.map((c) => c.sent_at)))); } catch (e) { /* private mode */ } }
   }
 
   function refreshAlerts() {
@@ -389,10 +441,11 @@
     if (lastClues != null && n > lastClues) V.toast(n - lastClues > 1 ? "New clues have dropped!" : "A new clue has dropped!");
     lastClues = n;
   }
-  function scrollHunt() { const h = $("hunt"); if (h && !h.classList.contains("hide")) h.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  function scrollHunt() { const t = $("homeTabs"); if (t && !t.classList.contains("hide")) t.scrollIntoView({ behavior: "smooth", block: "start" }); }
   function goHunt() {
     if (viewing != null) closeViewer();
-    if (cat != null) { showHome(); setTimeout(scrollHunt, 200); } else scrollHunt();
+    tab = "hunt";
+    if (cat != null) { showHome(); setTimeout(scrollHunt, 200); } else { render(); scrollHunt(); }
   }
   if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (ev) => {
     if (ev.data && ev.data.type === "clue") { load(); if (ev.data.focus) goHunt(); } // alert arrived or was tapped

@@ -15,7 +15,7 @@ The organisers run everything from `/admin` on their phones (anyone with the PIN
 
 ## Treasure hunt
 
-Organisers write clues in `/admin` under **Treasure hunt**. A clue is words, a picture, or both. Release them one at a time with **Send next clue** / **Send now**, give a clue its own time, or turn on **Send a clue automatically every N minutes** and the next unsent clue goes out each interval (clues with their own time are skipped, and it stops after the last one). Guests see released clues at the top of the voting page.
+Organisers write clues in `/admin` under **Treasure hunt**. A clue is words, a picture, or both. Release them one at a time with **Send next clue** / **Send now**, give a clue its own time, or turn on **Send a clue automatically every N minutes** and the next unsent clue goes out each interval (clues with their own time are skipped, and it stops after the last one). Guests see released clues, with the time each was released, on the **Treasure hunt** tab of the voting page; a badge on the tab counts clues they haven't looked at yet. `/admin` has the same two tabs: **Costume voting** and **Treasure hunt**.
 
 **Alerts.** Guests who tap **Turn on clue alerts** get a phone notification when a clue is released (web push, sent with `pywebpush`). The voting page keeps a note at the top of the hunt until alerts are on, and explains what to do if notifications were blocked or the browser can't do them. Without `pywebpush`, or without alerts, clues still appear on the page by themselves within about 15 seconds.
 

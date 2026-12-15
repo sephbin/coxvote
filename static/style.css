@@ -75,6 +75,10 @@ button,input,select{font:inherit}
 .tabs button{flex:none;border:2px solid var(--sea);background:transparent;color:var(--ink);border-radius:999px;padding:9px 16px;font-weight:800;min-height:44px;cursor:pointer}
 .tabs button[aria-pressed=true]{background:var(--sea);color:#fffaf0}
 .tabs button .tick{margin-left:6px}
+.tabs button[aria-selected=true]{background:var(--sea);color:#fffaf0}
+.tabs button .badge{margin-left:8px;background:var(--coral);color:#fff;border-radius:999px;padding:1px 8px;font-size:13px;font-weight:800}
+.tabs.main{padding-bottom:4px}
+.tabs.main button{flex:1 1 0;white-space:nowrap}
 
 /* Entrant polaroids */
 .grid{padding:0 3px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px;margin:12px 0 28px}

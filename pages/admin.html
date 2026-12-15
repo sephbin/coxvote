@@ -61,6 +61,12 @@
   </section>
 
   <div id="app" class="hide">
+    <nav class="tabs main" role="tablist" aria-label="Admin sections">
+      <button type="button" role="tab" id="tabBtnVote" aria-controls="tabVote" aria-selected="true">Costume voting</button>
+      <button type="button" role="tab" id="tabBtnHunt" aria-controls="tabHunt" aria-selected="false" tabindex="-1">Treasure hunt</button>
+    </nav>
+
+    <div id="tabVote" role="tabpanel" aria-labelledby="tabBtnVote">
     <!-- Voting -->
     <section class="panel">
       <h2>Voting</h2>
@@ -79,54 +85,6 @@
         <div><div class="stat" id="sVoters">0</div><div class="muted small">phones voted</div></div>
         <div><div class="stat" id="sEntrants">0</div><div class="muted small">entrants</div></div>
       </div>
-    </section>
-
-    <!-- Treasure hunt -->
-    <section class="panel" id="huntPanel">
-      <h2>Treasure hunt</h2>
-      <p class="muted small">Write the clues, then release them one at a time. A released clue shows on guests' voting page straight away, and phones that allowed notifications get a buzz.</p>
-      <div class="stats">
-        <div><div class="stat" id="hSent">0</div><div class="muted small">clues sent</div></div>
-        <div><div class="stat" id="hSubs">0</div><div class="muted small">phones with alerts on</div></div>
-      </div>
-      <p id="pushWarn" class="small hide" style="color:#c0392b;font-weight:800;margin:10px 0 0"></p>
-      <div class="row" style="margin-top:12px">
-        <button id="nextClue" type="button" class="btn pri">Send next clue</button>
-        <button id="resetHunt" type="button" class="btn ghost">Hide all clues again</button>
-      </div>
-      <p id="nextHint" class="muted small"></p>
-      <div id="autoBox" style="margin-top:6px">
-        <label for="autoMins">Or send a clue automatically every</label>
-        <div class="row">
-          <input id="autoMins" type="number" inputmode="numeric" min="1" max="240" value="10" style="width:90px" aria-label="Minutes between clues">
-          <span>minutes</span>
-          <button id="autoGo" type="button" class="btn sea">Start</button>
-          <button id="autoStop" type="button" class="btn ghost hide">Pause</button>
-        </div>
-        <p id="autoHint" class="muted small" style="margin:6px 0 0"></p>
-      </div>
-      <div id="cluelist" class="list" style="margin-top:10px"></div>
-
-      <h3 id="clueFormH" style="margin-top:20px">Add a clue</h3>
-      <form id="clueForm">
-        <label for="ctext">Clue words</label>
-        <textarea id="ctext" rows="3" maxlength="500" placeholder="Where the lifeguards keep watch, look for a flag that is red and yellow."></textarea>
-        <div class="row" style="margin-top:12px;align-items:flex-start">
-          <img id="cprev" class="preview hide" alt="Clue picture preview">
-          <span class="btn sea file">Add a picture<input id="cphoto" type="file" accept="image/*" aria-label="Add a picture to the clue"></span>
-          <button id="cunphoto" type="button" class="btn ghost hide">Remove picture</button>
-        </div>
-        <p class="muted small" style="margin:8px 0 0">A clue can be words, a picture, or both.</p>
-        <div id="whenBox">
-          <label for="cwhen">Send automatically at (optional)</label>
-          <input id="cwhen" type="datetime-local">
-          <p class="muted small" style="margin:6px 0 0">Leave blank to send it yourself. Timed clues go out within a few seconds of their time while this page or the voting page is open on any phone; see the README to make that reliable.</p>
-        </div>
-        <div class="row" style="margin-top:14px">
-          <button id="cbtn" class="btn pri" type="submit">Add clue</button>
-          <button id="ccancel" class="btn ghost hide" type="button">Cancel</button>
-        </div>
-      </form>
     </section>
 
     <!-- Add entrant -->
@@ -174,6 +132,58 @@
       </form>
     </section>
 
+    </div>
+
+    <div id="tabHunt" role="tabpanel" aria-labelledby="tabBtnHunt" class="hide">
+      <!-- Treasure hunt -->
+      <section class="panel" id="huntPanel">
+        <h2>Treasure hunt</h2>
+        <p class="muted small">Write the clues, then release them one at a time. A released clue shows on guests' voting page straight away, and phones that allowed notifications get a buzz.</p>
+        <div class="stats">
+          <div><div class="stat" id="hSent">0</div><div class="muted small">clues sent</div></div>
+          <div><div class="stat" id="hSubs">0</div><div class="muted small">phones with alerts on</div></div>
+        </div>
+        <p id="pushWarn" class="small hide" style="color:#c0392b;font-weight:800;margin:10px 0 0"></p>
+        <div class="row" style="margin-top:12px">
+          <button id="nextClue" type="button" class="btn pri">Send next clue</button>
+          <button id="resetHunt" type="button" class="btn ghost">Hide all clues again</button>
+        </div>
+        <p id="nextHint" class="muted small"></p>
+        <div id="autoBox" style="margin-top:6px">
+          <label for="autoMins">Or send a clue automatically every</label>
+          <div class="row">
+            <input id="autoMins" type="number" inputmode="numeric" min="1" max="240" value="10" style="width:90px" aria-label="Minutes between clues">
+            <span>minutes</span>
+            <button id="autoGo" type="button" class="btn sea">Start</button>
+            <button id="autoStop" type="button" class="btn ghost hide">Pause</button>
+          </div>
+          <p id="autoHint" class="muted small" style="margin:6px 0 0"></p>
+        </div>
+        <div id="cluelist" class="list" style="margin-top:10px"></div>
+
+        <h3 id="clueFormH" style="margin-top:20px">Add a clue</h3>
+        <form id="clueForm">
+          <label for="ctext">Clue words</label>
+          <textarea id="ctext" rows="3" maxlength="500" placeholder="Where the lifeguards keep watch, look for a flag that is red and yellow."></textarea>
+          <div class="row" style="margin-top:12px;align-items:flex-start">
+            <img id="cprev" class="preview hide" alt="Clue picture preview">
+            <span class="btn sea file">Add a picture<input id="cphoto" type="file" accept="image/*" aria-label="Add a picture to the clue"></span>
+            <button id="cunphoto" type="button" class="btn ghost hide">Remove picture</button>
+          </div>
+          <p class="muted small" style="margin:8px 0 0">A clue can be words, a picture, or both.</p>
+          <div id="whenBox">
+            <label for="cwhen">Send automatically at (optional)</label>
+            <input id="cwhen" type="datetime-local">
+            <p class="muted small" style="margin:6px 0 0">Leave blank to send it yourself. Timed clues go out within a few seconds of their time while this page or the voting page is open on any phone; see the README to make that reliable.</p>
+          </div>
+          <div class="row" style="margin-top:14px">
+            <button id="cbtn" class="btn pri" type="submit">Add clue</button>
+            <button id="ccancel" class="btn ghost hide" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
     <!-- Share -->
     <section class="panel">
       <h2>Share with guests</h2>
@@ -216,6 +226,28 @@
   let editing = null, cphoto = null, cremove = false; // clue form: id being edited, new picture chosen, picture removed
 
   $("link").textContent = location.host;
+
+  // Two tabs: costume voting and treasure hunt. Share and Settings sit below both. The choice is remembered,
+  // since this page refreshes itself and organisers keep it open all night.
+  const TABS = ["Vote", "Hunt"];
+  function setTab(name, focus) {
+    TABS.forEach((t) => {
+      const on = t === name;
+      $("tabBtn" + t).setAttribute("aria-selected", String(on)); $("tabBtn" + t).tabIndex = on ? 0 : -1;
+      $("tab" + t).classList.toggle("hide", !on);
+    });
+    try { localStorage.setItem("coxvote.adminTab", name); } catch (e) { /* private mode */ }
+    history.replaceState(null, "", name === "Hunt" ? "#hunt" : location.pathname);
+    if (focus) $("tabBtn" + name).focus();
+  }
+  TABS.forEach((t, i) => {
+    $("tabBtn" + t).addEventListener("click", () => setTab(t));
+    $("tabBtn" + t).addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") { ev.preventDefault(); setTab(TABS[(i + 1) % 2], true); }
+    });
+  });
+  let saved = null; try { saved = localStorage.getItem("coxvote.adminTab"); } catch (e) { /* private mode */ }
+  setTab(location.hash === "#hunt" ? "Hunt" : saved === "Hunt" ? "Hunt" : "Vote");
 
   function showGate(msg) {
     $("gate").classList.remove("hide"); $("app").classList.add("hide");

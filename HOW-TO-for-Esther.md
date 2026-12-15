@@ -15,6 +15,8 @@ Everything is on your phone at **https://USERNAME.pythonanywhere.com/admin**. Th
 5. **Reveal winners:** turn on **Show results to guests**. Everyone's phone shows the winners.
 
 ## Treasure hunt
+The admin page has two tabs at the top: **Costume voting** and **Treasure hunt**. Everything below is on the Treasure hunt tab. Guests get the same two tabs on their page once there are clues.
+
 1. **Write the clues** before the party: under Treasure hunt, type the words, add a picture, or both, then tap Add clue. Use the arrows to put them in order.
 2. **Tell guests to turn on alerts.** When the hunt has clues, the top of the voting page shows a "Turn on clue alerts" button. Ask people to tap it and Allow. On iPhones they first need Share, then Add to Home Screen, and to open it from there.
 3. **Release a clue:** tap **Send next clue** (or **Send now** on a particular one). Guests' phones buzz and the clue appears on their page. The panel shows how many phones were alerted.
