@@ -34,7 +34,7 @@
   .viewer .go.done{background:var(--sun);color:#0b3a53;opacity:1}
   body.locked{overflow:hidden}
   /* Landing view */
-  #home{padding-bottom:calc(48px + env(safe-area-inset-bottom))}
+  #home{padding-bottom:calc(32px + env(safe-area-inset-bottom))}
   .howto h2{margin-bottom:10px}
   .steps{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:s}
   .steps li{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;align-items:start;counter-increment:s}
@@ -69,6 +69,8 @@
   .alertnote{margin:12px 0 4px;padding:14px;border-radius:14px;background:var(--sand);border:2px dashed var(--sea2)}
   .alertnote.on{border-style:solid;border-color:var(--sea);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
   .alertnote.warn{border-color:var(--coral)}
+  .alertnote.hint{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:12px 0 0;padding:10px 14px}
+  .alertnote.hint span{font-weight:800}
   .alertnote p{margin:0 0 10px}
   .alertnote p:last-child{margin-bottom:0}
   .alertnote .lead{font-weight:800}
@@ -112,45 +114,58 @@
 <main class="wrap">
   <div id="banner" class="banner wait">Loading the entrants…</div>
 
-  <section id="results" class="panel hide" aria-labelledby="resultsH">
-    <h2 id="resultsH">And the winners are</h2>
-    <div id="winners"></div>
-  </section>
-
-  <!-- Landing view: what this is, how to vote, and the categories -->
+  <!-- Landing view: three folder tabs. Intro (how to vote, alerts), Costume vote, Treasure hunt -->
   <div id="home" class="hide">
-    <!-- Two tabs once the organisers have written treasure hunt clues -->
-    <nav id="homeTabs" class="tabs main hide" role="tablist" aria-label="Sections">
-      <button type="button" role="tab" id="tabBtnVote" aria-controls="voteTab" aria-selected="true">Costume vote</button>
-      <button type="button" role="tab" id="tabBtnHunt" aria-controls="huntTab" aria-selected="false" tabindex="-1">Treasure hunt<span id="huntBadge" class="badge hide"></span></button>
+    <nav id="homeTabs" class="ftabs" role="tablist" aria-label="Sections">
+      <button type="button" role="tab" id="tabBtnIntro" aria-controls="introTab" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9c2.5-3 4.5-3 7 0s4.5 3 7 0 4-3 6-1M2 16c2.5-3 4.5-3 7 0s4.5 3 7 0 4-3 6-1"/></svg><span>Intro</span><span id="introBadge" class="badge hide" title="Clue alerts are off">!</span></button>
+      <button type="button" role="tab" id="tabBtnVote" aria-controls="voteTab" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span>Costume vote</span></button>
+      <button type="button" role="tab" id="tabBtnHunt" aria-controls="huntTab" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><span>Treasure hunt</span><span id="huntBadge" class="badge hide"></span></button>
     </nav>
 
-    <div id="voteTab" role="tabpanel" aria-labelledby="tabBtnVote">
-    <section id="howto" class="panel howto" aria-labelledby="howH">
-      <h2 id="howH">How to vote</h2>
-      <ol class="steps">
-        <li><span><b>Pick a category</b> below.</span></li>
-        <li><span><b>Tap a photo</b> to see the costume up close. Swipe to see the others.</span></li>
-        <li><span><b>Tap Vote.</b> Changed your mind? Vote for someone else any time until voting closes.</span></li>
-      </ol>
-      <p class="muted small" style="margin:12px 0 0">One vote per phone in each category. The winners are revealed at the end, right here on this page.</p>
-    </section>
+    <div class="folder">
+      <!-- Intro -->
+      <div id="introTab" role="tabpanel" aria-labelledby="tabBtnIntro">
+        <section id="howto" class="panel howto" aria-labelledby="howH">
+          <h2 id="howH">How to vote</h2>
+          <ol class="steps">
+            <li><span><b>Open the Costume vote tab</b> and pick a category.</span></li>
+            <li><span><b>Tap a photo</b> to see the costume up close. Swipe to see the others.</span></li>
+            <li><span><b>Tap Vote.</b> Changed your mind? Vote for someone else any time until voting closes.</span></li>
+          </ol>
+          <p class="muted small" style="margin:12px 0 0">One vote per phone in each category. The winners are revealed at the end, in the Costume vote tab.</p>
+        </section>
 
-    <div class="go-row"><button id="goBtn" type="button" class="btn pri"></button></div>
-    <p id="allDone" class="alldone hide">You’ve voted in every category. Thanks! You can still change your votes until voting closes.</p>
+        <!-- Only once the organisers have written treasure hunt clues -->
+        <section id="alertsPanel" class="panel hide" aria-labelledby="alertsH">
+          <h2 id="alertsH">Treasure hunt alerts</h2>
+          <div id="alertNote" class="alertnote hide"></div>
+          <button id="seeClues" type="button" class="linkbtn">See the clues so far</button>
+        </section>
+      </div>
 
-    <h2 class="homeh">Categories</h2>
-    <div id="cats" class="cats"></div>
-    </div>
+      <!-- Costume vote -->
+      <div id="voteTab" role="tabpanel" aria-labelledby="tabBtnVote" class="hide">
+        <section id="results" class="panel hide" aria-labelledby="resultsH">
+          <h2 id="resultsH">And the winners are</h2>
+          <div id="winners"></div>
+        </section>
 
-    <!-- Treasure hunt: only shown once the organisers have written clues -->
-    <div id="huntTab" role="tabpanel" aria-labelledby="tabBtnHunt" class="hide">
-    <section id="hunt" class="panel hunt" aria-labelledby="huntH">
-      <div class="huntHead"><h2 id="huntH">Treasure hunt</h2><span id="huntCount" class="pill done hide"></span></div>
-      <div id="alertNote" class="alertnote hide"></div>
-      <p class="muted small" style="margin:10px 0 0">New clues show up here by themselves while this page is open.</p>
-      <div id="clues" class="clues" aria-live="polite"></div>
-    </section>
+        <div class="go-row"><button id="goBtn" type="button" class="btn pri"></button></div>
+        <p id="allDone" class="alldone hide">You’ve voted in every category. Thanks! You can still change your votes until voting closes.</p>
+
+        <h2 class="homeh">Categories</h2>
+        <div id="cats" class="cats"></div>
+      </div>
+
+      <!-- Treasure hunt -->
+      <div id="huntTab" role="tabpanel" aria-labelledby="tabBtnHunt" class="hide">
+        <section id="hunt" class="panel hunt" aria-labelledby="huntH">
+          <div class="huntHead"><h2 id="huntH">Treasure hunt</h2><span id="huntCount" class="pill done hide"></span></div>
+          <div id="huntAlertHint" class="alertnote hint hide"></div>
+          <p class="muted small" style="margin:10px 0 0">New clues show up here by themselves while this page is open.</p>
+          <div id="clues" class="clues" aria-live="polite"></div>
+        </section>
+      </div>
     </div>
   </div>
 
@@ -173,7 +188,14 @@
   const V = Vote, el = V.el;
   const voter = V.voterId();
   // cat: the open category, or null for the landing view (kept across a refresh via history).
-  let tab = location.hash === "#hunt" ? "hunt" : "vote"; // which tab of the landing view
+  // Which folder tab of the landing view is open: a link or alert can ask for one (#hunt), otherwise the
+  // one this phone used last, otherwise the Intro.
+  const TABS = ["intro", "vote", "hunt"], tabBtn = (t) => $("tabBtn" + t[0].toUpperCase() + t.slice(1));
+  let tab = "intro";
+  try {
+    const want = location.hash.slice(1), saved = localStorage.getItem("coxvote.guestTab");
+    tab = TABS.includes(want) ? want : TABS.includes(saved) ? saved : "intro";
+  } catch (e) { /* private mode */ }
   let S = null, cat = (history.state && history.state.cat != null) ? history.state.cat : null, busy = false;
   let viewing = null; // entrant id shown in the big viewer, or null
 
@@ -257,10 +279,8 @@
     $("banner").classList.toggle("hide", home && tab === "hunt"); // the voting banner is noise on the hunt tab
     $("home").classList.toggle("hide", !home);
     $("catView").classList.toggle("hide", home);
-    $("results").classList.toggle("hide", !home);
     if (home) {
       renderHomeTabs(); renderResults(); renderHome(); renderHunt();
-      if (tab === "hunt") $("results").classList.add("hide"); // winners live on the voting tab
     } else { renderTabs(); renderGrid(); }
     renderViewer();
   }
@@ -339,31 +359,39 @@
     try { localStorage.setItem(seenKey, String(seenMax)); } catch (e) { /* private mode */ }
   }
 
-  // Two tabs on the landing view, shown once the organisers have written clues. A badge on the hunt tab
-  // counts clues released since they last looked, so a guest voting on the other tab knows to check.
+  // Three folder tabs on the landing view. The hunt tab only exists once the organisers have written clues.
+  // Badges nudge: a count of unseen clues on the hunt tab, and "!" on the Intro while clue alerts are still off.
+  const alertsNeedSetup = () => alertState === "ask" || alertState === "ios-install";
   function renderHomeTabs() {
-    const on = !!S.hunt && S.hunt.total > 0;
-    if (!on) tab = "vote";
-    $("homeTabs").classList.toggle("hide", !on);
-    ["vote", "hunt"].forEach((t) => {
-      const b = $(t === "vote" ? "tabBtnVote" : "tabBtnHunt");
+    const hunt = !!S.hunt && S.hunt.total > 0;
+    if (!hunt && tab === "hunt") tab = "intro";
+    $("tabBtnHunt").classList.toggle("hide", !hunt);
+    TABS.forEach((t) => {
+      const b = tabBtn(t);
       b.setAttribute("aria-selected", String(t === tab)); b.tabIndex = t === tab ? 0 : -1;
       $(t + "Tab").classList.toggle("hide", t !== tab);
     });
     if (tab === "hunt") markSeen();
-    const unseen = on && tab !== "hunt" ? S.hunt.clues.filter((c) => c.sent_at > seenMax).length : 0;
+    const unseen = hunt && tab !== "hunt" ? S.hunt.clues.filter((c) => c.sent_at > seenMax).length : 0;
     $("huntBadge").textContent = unseen ? unseen + " new" : "";
     $("huntBadge").classList.toggle("hide", !unseen);
+    $("introBadge").classList.toggle("hide", !(hunt && tab !== "intro" && alertsNeedSetup()));
+    $("alertsPanel").classList.toggle("hide", !hunt || alertState == null || alertState === "unavailable");
   }
   function setTab(name, focus) {
-    tab = name; render();
-    if (focus) $(name === "vote" ? "tabBtnVote" : "tabBtnHunt").focus();
+    tab = name;
+    try { localStorage.setItem("coxvote.guestTab", name); } catch (e) { /* private mode */ }
+    render();
+    if (focus) tabBtn(name).focus();
   }
-  $("tabBtnVote").addEventListener("click", () => setTab("vote"));
-  $("tabBtnHunt").addEventListener("click", () => setTab("hunt"));
-  ["tabBtnVote", "tabBtnHunt"].forEach((id) => $(id).addEventListener("keydown", (ev) => {
-    if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") { ev.preventDefault(); setTab(tab === "vote" ? "hunt" : "vote", true); }
-  }));
+  TABS.forEach((t) => tabBtn(t).addEventListener("click", () => setTab(t)));
+  $("seeClues").addEventListener("click", () => { setTab("hunt"); scrollHunt(); });
+  $("homeTabs").addEventListener("keydown", (ev) => {
+    const vis = TABS.filter((t) => !tabBtn(t).classList.contains("hide")), i = vis.indexOf(tab);
+    const to = ev.key === "ArrowRight" ? vis[(i + 1) % vis.length] : ev.key === "ArrowLeft" ? vis[(i + vis.length - 1) % vis.length]
+      : ev.key === "Home" ? vis[0] : ev.key === "End" ? vis[vis.length - 1] : null;
+    if (to) { ev.preventDefault(); setTab(to, true); }
+  });
 
   // "7:32 pm" for today's clues; the weekday is added for anything older, so every clue has a clear time.
   function clueTime(ms) {
@@ -375,6 +403,12 @@
     const note = $("alertNote"), st = alertState;
     note.className = "alertnote" + (st === "on" ? " on" : st === "denied" ? " warn" : "");
     note.classList.toggle("hide", st == null || st === "unavailable");
+    $("alertsPanel").classList.toggle("hide", st == null || st === "unavailable");
+    // On the hunt tab itself, a short reminder with a way back to the full note in the Intro.
+    const hint = $("huntAlertHint"), off = st === "ask" || st === "denied" || st === "ios-install" || st === "unsupported";
+    hint.classList.toggle("hide", !off);
+    hint.replaceChildren(el("span", { text: "Clue alerts are off on this phone." }),
+      el("button", { type: "button", cls: "linkbtn", text: "Set them up", onclick: () => setTab("intro") }));
     const turnOn = el("button", { type: "button", cls: "btn pri", text: "Turn on clue alerts", onclick: enableAlerts });
     const recheck = el("button", { type: "button", cls: "btn ghost", text: "I\u2019ve changed it, check again", onclick: () => location.reload() });
     if (st === "on") return note.replaceChildren(
@@ -425,14 +459,14 @@
   function refreshAlerts() {
     if (!S || !S.hunt || S.hunt.total === 0) return;
     const first = synced ? Promise.resolve() : (synced = true, Alerts.sync(S.pushKey)); // repair a missing sign-up once per visit
-    first.then(() => Alerts.state(S.pushKey)).then((st) => { if (st !== alertState) { alertState = st; renderHunt(); } });
+    first.then(() => Alerts.state(S.pushKey)).then((st) => { if (st !== alertState) { alertState = st; render(); } });
   }
   function enableAlerts() {
-    Alerts.enable(S.pushKey).then((st) => { alertState = st; huntSig = ""; renderHunt(); if (st === "on") V.toast("Clue alerts are on"); })
+    Alerts.enable(S.pushKey).then((st) => { alertState = st; huntSig = ""; render(); if (st === "on") V.toast("Clue alerts are on"); })
       .catch(() => V.toast("Couldn\u2019t turn alerts on here. Clues will still show on this page."));
   }
   function disableAlerts() {
-    Alerts.disable().then(() => Alerts.state(S.pushKey)).then((st) => { alertState = st; huntSig = ""; renderHunt(); })
+    Alerts.disable().then(() => Alerts.state(S.pushKey)).then((st) => { alertState = st; huntSig = ""; render(); })
       .catch(() => V.toast("Couldn\u2019t turn alerts off."));
   }
   // A clue arrived while the page was open: say so, since the phone may be in their hand.
@@ -445,6 +479,7 @@
   function goHunt() {
     if (viewing != null) closeViewer();
     tab = "hunt";
+    try { localStorage.setItem("coxvote.guestTab", "hunt"); } catch (e) { /* private mode */ }
     if (cat != null) { showHome(); setTimeout(scrollHunt, 200); } else { render(); scrollHunt(); }
   }
   if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (ev) => {
