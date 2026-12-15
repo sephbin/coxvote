@@ -249,8 +249,25 @@ def category_id(value):
     return cid if db().execute("SELECT 1 FROM categories WHERE id = ?", (cid,)).fetchone() else None
 
 
+_ASSET = re.compile(r'(["\'])(/static/[A-Za-z0-9._-]+\.(?:css|js|png|webp))\1')
+
+
+def versioned(html):
+    """Add ?v=<file's last change> to the page's /static links. Static files are served with no cache
+    rules, so phones keep an old stylesheet for hours; a new URL makes them fetch it straight away."""
+    def tag(m):
+        try:
+            v = int(os.path.getmtime(os.path.join(BASE, m.group(2).lstrip("/"))))
+        except OSError:
+            return m.group(0)
+        return f"{m.group(1)}{m.group(2)}?v={v}{m.group(1)}"
+    return _ASSET.sub(tag, html)
+
+
 def page(name):
-    resp = send_from_directory(PAGES, name, mimetype="text/html")
+    with open(os.path.join(PAGES, name), encoding="utf-8") as f:
+        html = versioned(f.read())
+    resp = Response(html, mimetype="text/html")
     resp.headers["Cache-Control"] = "no-cache"
     return resp
 
@@ -823,15 +840,20 @@ def admin_edit_clue(cid):
         con.commit()
         return ok()
     if body.get("move") in ("up", "down"):
-        rows = clue_rows()
-        i = next(k for k, r in enumerate(rows) if r["id"] == cid)
-        j = i - 1 if body["move"] == "up" else i + 1
-        if 0 <= j < len(rows):  # swap places by renumbering the whole list, so equal sorts can't tangle
-            order = [r["id"] for r in rows]
-            order[i], order[j] = order[j], order[i]
-            for k, rid in enumerate(order):
-                con.execute("UPDATE clues SET sort = ? WHERE id = ?", (k + 1, rid))
-            con.commit()
+        # Only clues still waiting can be reordered, and they swap with the nearest waiting clue (released
+        # clues are shown in their own list, so stepping over them would look like nothing happened).
+        if not row["sent_at"]:
+            rows = clue_rows()
+            waiting = [r["id"] for r in rows if not r["sent_at"]]
+            i = waiting.index(cid)
+            j = i - 1 if body["move"] == "up" else i + 1
+            if 0 <= j < len(waiting):
+                order = [r["id"] for r in rows]  # swap their places, then renumber, so equal sorts can't tangle
+                x, y = order.index(waiting[i]), order.index(waiting[j])
+                order[x], order[y] = order[y], order[x]
+                for k, rid in enumerate(order):
+                    con.execute("UPDATE clues SET sort = ? WHERE id = ?", (k + 1, rid))
+                con.commit()
         return ok()
 
     text = clean_text(body["text"], MAX_CLUE) if "text" in body else row["text"]

@@ -10,8 +10,8 @@ self.addEventListener("push", (event) => {
   const opts = {
     body: d.body || "Tap to see it.",
     tag: d.tag || "clue",
-    icon: "/static/icon-192.png", // the lifesaver flag; on iPhone alerts show the Home Screen icon instead
-    badge: "/static/badge-96.png", // Android status bar: a white flag silhouette (it only uses the shape)
+    icon: "/static/icon-192.png?v=2", // the lifesaver flag; on iPhone alerts show the Home Screen icon instead
+    badge: "/static/badge-96.png?v=2", // Android status bar: a white flag silhouette (it only uses the shape)
     data: { url: d.url || "/#hunt" },
   };
   if (d.image) opts.image = new URL(d.image, self.location.origin).href; // shown on Android; iPhone ignores it

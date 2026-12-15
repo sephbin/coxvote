@@ -25,7 +25,13 @@
   textarea,input[type=datetime-local]{width:100%;font:inherit;font-size:16px;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:var(--sand);color:var(--ink);min-height:44px}
   textarea{resize:vertical;line-height:1.4}
   textarea:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+  .item.done{background:#ecebe6}
+  .item.done img,.item.done .tn{filter:grayscale(1);opacity:.65}
+  .item.done .ctitle{color:var(--ink2)}
+  .item.next{box-shadow:0 0 0 3px var(--sun)}
+  .item .nextpill{display:inline-block;margin-bottom:4px;padding:2px 10px;border-radius:999px;background:var(--sun);color:#0b3a53;font-weight:800;font-size:13px}
   .clue-st{font-size:14px;color:var(--ink2)}
+  .item.done .clue-st.sent{color:var(--ink2);font-weight:600}
   .clue-st.sent{color:var(--sea);font-weight:800}
   .clue-st.warn{color:#c0392b;font-weight:800}
   .acts .btn.sq{padding:8px 0;min-width:40px}
@@ -160,7 +166,14 @@
           </div>
           <p id="autoHint" class="muted small" style="margin:6px 0 0"></p>
         </div>
-        <div id="cluelist" class="list" style="margin-top:10px"></div>
+        <h3 style="margin-top:16px">Up next <span id="nextCount" class="muted small"></span></h3>
+        <p class="muted small" style="margin:2px 0 0">Clues waiting to go out, in order. The top one is next.</p>
+        <div id="cluelist" class="list" style="margin-top:8px"></div>
+        <details id="doneBox" class="hide" open style="margin-top:18px">
+          <summary style="cursor:pointer"><h3 style="display:inline">Released <span id="doneCount" class="muted small"></span></h3></summary>
+          <p class="muted small" style="margin:6px 0 0">Already on guests' phones, newest first.</p>
+          <div id="donelist" class="list" style="margin-top:8px"></div>
+        </details>
 
         <h3 id="clueFormH" style="margin-top:20px">Add a clue</h3>
         <form id="clueForm">
@@ -370,30 +383,45 @@
       : left ? "Starts the clock now: the first clue goes out after the interval, then the next, in the order above. Clues with their own time are skipped." : "No unsent clues to send automatically.";
     $("nextClue").disabled = !next;
     $("resetHunt").disabled = !sent;
-    $("nextHint").textContent = !cl.length ? "Add your first clue below." : next ? "Next up: #" + (cl.indexOf(next) + 1) + " " + snippet(next) : "Every clue has been sent.";
+    $("nextHint").textContent = !cl.length ? "Add your first clue below." : next ? "" : "Every clue has been sent.";
 
-    $("cluelist").replaceChildren(...cl.map((c, i) => el("div", { cls: "item", style: "grid-template-columns:56px minmax(0,1fr)" }, [
-      V.thumb({ photo: c.photo, thumb: c.thumb, num: i + 1 }),
+    // Two buckets: clues still waiting (in the order they'll go out, so the next one is always on top) and
+    // clues already released (greyed, newest first).
+    const waiting = cl.filter((c) => !c.sent_at);
+    const released = cl.filter((c) => c.sent_at).sort((x, y) => y.sent_at - x.sent_at || y.id - x.id);
+    $("nextCount").textContent = "(" + waiting.length + ")";
+    $("doneCount").textContent = "(" + released.length + ")";
+    $("doneBox").classList.toggle("hide", !released.length);
+    const row = (c, title, extra, acts) => el("div", { cls: "item" + (c.sent_at ? " done" : "") + (extra ? " next" : ""), style: "grid-template-columns:56px minmax(0,1fr)" }, [
+      V.thumb({ photo: c.photo, thumb: c.thumb, num: c.sent_at ? c.n : waiting.indexOf(c) + 1 }),
       el("div", null, [
-        el("div", { style: "font-weight:800;overflow-wrap:anywhere", text: "#" + (i + 1) + " " + snippet(c) }),
+        extra ? el("span", { cls: "nextpill", text: "Next up" }) : null,
+        el("div", { cls: "ctitle", style: "font-weight:800;overflow-wrap:anywhere", text: title + snippet(c) }),
         clueStatus(c),
-        el("div", { cls: "acts", style: "justify-content:flex-start;margin-top:8px" }, [
-          c.sent_at ? el("button", { type: "button", cls: "btn ghost", text: "Hide", onclick: () => hideClue(c, i) })
-            : el("button", { type: "button", cls: "btn sea", text: "Send now", onclick: () => sendClue(c, i) }),
-          el("button", { type: "button", cls: "btn ghost", text: "Edit", onclick: () => editClue(c) }),
-          el("button", { type: "button", cls: "btn ghost sq", text: "\u25B2", "aria-label": "Move clue " + (i + 1) + " up", disabled: i === 0, onclick: () => moveClue(c, "up") }),
-          el("button", { type: "button", cls: "btn ghost sq", text: "\u25BC", "aria-label": "Move clue " + (i + 1) + " down", disabled: i === cl.length - 1, onclick: () => moveClue(c, "down") }),
-          el("button", { type: "button", cls: "btn danger", text: "Remove", onclick: () => removeClue(c, i) })])])
-    ])));
+        el("div", { cls: "acts", style: "justify-content:flex-start;margin-top:8px" }, acts)])]);
+    $("cluelist").replaceChildren(...(waiting.length ? waiting.map((c, i) => row(c, "#" + (i + 1) + " ", i === 0, [
+      el("button", { type: "button", cls: "btn sea", text: "Send now", onclick: () => sendClue(c) }),
+      el("button", { type: "button", cls: "btn ghost", text: "Edit", onclick: () => editClue(c) }),
+      el("button", { type: "button", cls: "btn ghost sq", text: "\u25B2", "aria-label": "Move " + lab(c) + " up", disabled: i === 0, onclick: () => moveClue(c, "up") }),
+      el("button", { type: "button", cls: "btn ghost sq", text: "\u25BC", "aria-label": "Move " + lab(c) + " down", disabled: i === waiting.length - 1, onclick: () => moveClue(c, "down") }),
+      el("button", { type: "button", cls: "btn danger", text: "Remove", onclick: () => removeClue(c) })]))
+      : [el("p", { cls: "muted", style: "margin:4px 0", text: cl.length ? "Nothing waiting. Every clue has been released." : "No clues yet. Add the first one below." })]));
+    $("donelist").replaceChildren(...released.map((c) => row(c, "Clue " + c.n + ": ", false, [
+      el("button", { type: "button", cls: "btn ghost", text: "Hide", onclick: () => hideClue(c) }),
+      el("button", { type: "button", cls: "btn ghost", text: "Edit", onclick: () => editClue(c) }),
+      el("button", { type: "button", cls: "btn danger", text: "Remove", onclick: () => removeClue(c) })])));
   }
 
-  function sendClue(c, i) {
-    if (!confirm("Send clue #" + (i + 1) + " to everyone now?\n\n" + snippet(c))) return;
+  // How a clue is named in prompts: released clues by their release number, waiting ones by their place in the queue.
+  const lab = (c) => c.sent_at ? "clue " + c.n : "waiting clue #" + (S.clues.filter((x) => !x.sent_at).indexOf(c) + 1);
+
+  function sendClue(c) {
+    if (!confirm("Send " + lab(c) + " to everyone now?\n\n" + snippet(c))) return;
     call("/api/admin/clue/" + c.id, { send: true }).then(() => { V.toast("Clue sent"); load(); }).catch((x) => V.toast(x.message));
   }
   $("nextClue").addEventListener("click", () => {
     const next = S.clues.find((c) => !c.sent_at); if (!next) return;
-    sendClue(next, S.clues.indexOf(next));
+    sendClue(next);
   });
   $("autoGo").addEventListener("click", () => {
     const n = Math.round(Number($("autoMins").value));
@@ -403,13 +431,13 @@
   $("autoStop").addEventListener("click", () => {
     call("/api/admin/hunt/auto", { every: 0 }).then(() => { V.toast("Automatic clues paused"); load(); }).catch((x) => V.toast(x.message));
   });
-  function hideClue(c, i) {
-    if (!confirm("Take clue #" + (i + 1) + " off guests' phones? Phones already alerted keep the notification.")) return;
+  function hideClue(c) {
+    if (!confirm("Take " + lab(c) + " off guests' phones and put it back in Up next? Phones already alerted keep the notification.")) return;
     call("/api/admin/clue/" + c.id, { hide: true }).then(load).catch((x) => V.toast(x.message));
   }
   function moveClue(c, dir) { call("/api/admin/clue/" + c.id, { move: dir }).then(load).catch((x) => V.toast(x.message)); }
-  function removeClue(c, i) {
-    if (!confirm("Remove clue #" + (i + 1) + "?" + (c.sent_at ? " Guests will stop seeing it." : ""))) return;
+  function removeClue(c) {
+    if (!confirm("Remove " + lab(c) + "?" + (c.sent_at ? " Guests will stop seeing it." : ""))) return;
     if (editing === c.id) resetClueForm();
     call("/api/admin/clue/" + c.id, { delete: true }).then(load).catch((x) => V.toast(x.message));
   }
@@ -432,7 +460,7 @@
     $("ctext").value = c.text; $("cwhen").value = c.send_at ? toLocalInput(c.send_at) : "";
     showPrev(c.thumb || c.photo);
     $("whenBox").classList.toggle("hide", !!c.sent_at); // already sent: a time no longer means anything
-    $("clueFormH").textContent = "Edit clue #" + (S.clues.findIndex((x) => x.id === c.id) + 1);
+    $("clueFormH").textContent = "Edit " + lab(c);
     $("cbtn").textContent = "Save changes"; $("ccancel").classList.remove("hide");
     $("clueFormH").scrollIntoView({ behavior: "smooth", block: "start" }); $("ctext").focus();
     if (c.sent_at) V.toast("This clue is already out. Changes show on guests' phones, with no new alert.");
