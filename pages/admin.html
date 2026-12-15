@@ -22,6 +22,13 @@
   .acts .btn{padding:8px 12px;min-height:40px;font-size:14px}
   .file{position:relative;overflow:hidden}
   .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+  textarea,input[type=datetime-local]{width:100%;font:inherit;font-size:16px;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:var(--sand);color:var(--ink);min-height:44px}
+  textarea{resize:vertical;line-height:1.4}
+  textarea:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+  .clue-st{font-size:14px;color:var(--ink2)}
+  .clue-st.sent{color:var(--sea);font-weight:800}
+  .clue-st.warn{color:#c0392b;font-weight:800}
+  .acts .btn.sq{padding:8px 0;min-width:40px}
   select{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:var(--sand);color:var(--ink);min-height:44px}
   .acts select{width:auto;padding:8px 10px;min-height:40px;font-size:14px}
   .back{display:inline-flex;align-items:center;gap:6px;margin-bottom:10px;padding:6px 14px;border-radius:999px;background:rgba(255,250,240,.75);color:#0b3a53;font-weight:800;font-size:14px;text-decoration:none;min-height:36px}
@@ -72,6 +79,54 @@
         <div><div class="stat" id="sVoters">0</div><div class="muted small">phones voted</div></div>
         <div><div class="stat" id="sEntrants">0</div><div class="muted small">entrants</div></div>
       </div>
+    </section>
+
+    <!-- Treasure hunt -->
+    <section class="panel" id="huntPanel">
+      <h2>Treasure hunt</h2>
+      <p class="muted small">Write the clues, then release them one at a time. A released clue shows on guests' voting page straight away, and phones that allowed notifications get a buzz.</p>
+      <div class="stats">
+        <div><div class="stat" id="hSent">0</div><div class="muted small">clues sent</div></div>
+        <div><div class="stat" id="hSubs">0</div><div class="muted small">phones with alerts on</div></div>
+      </div>
+      <p id="pushWarn" class="small hide" style="color:#c0392b;font-weight:800;margin:10px 0 0"></p>
+      <div class="row" style="margin-top:12px">
+        <button id="nextClue" type="button" class="btn pri">Send next clue</button>
+        <button id="resetHunt" type="button" class="btn ghost">Hide all clues again</button>
+      </div>
+      <p id="nextHint" class="muted small"></p>
+      <div id="autoBox" style="margin-top:6px">
+        <label for="autoMins">Or send a clue automatically every</label>
+        <div class="row">
+          <input id="autoMins" type="number" inputmode="numeric" min="1" max="240" value="10" style="width:90px" aria-label="Minutes between clues">
+          <span>minutes</span>
+          <button id="autoGo" type="button" class="btn sea">Start</button>
+          <button id="autoStop" type="button" class="btn ghost hide">Pause</button>
+        </div>
+        <p id="autoHint" class="muted small" style="margin:6px 0 0"></p>
+      </div>
+      <div id="cluelist" class="list" style="margin-top:10px"></div>
+
+      <h3 id="clueFormH" style="margin-top:20px">Add a clue</h3>
+      <form id="clueForm">
+        <label for="ctext">Clue words</label>
+        <textarea id="ctext" rows="3" maxlength="500" placeholder="Where the lifeguards keep watch, look for a flag that is red and yellow."></textarea>
+        <div class="row" style="margin-top:12px;align-items:flex-start">
+          <img id="cprev" class="preview hide" alt="Clue picture preview">
+          <span class="btn sea file">Add a picture<input id="cphoto" type="file" accept="image/*" aria-label="Add a picture to the clue"></span>
+          <button id="cunphoto" type="button" class="btn ghost hide">Remove picture</button>
+        </div>
+        <p class="muted small" style="margin:8px 0 0">A clue can be words, a picture, or both.</p>
+        <div id="whenBox">
+          <label for="cwhen">Send automatically at (optional)</label>
+          <input id="cwhen" type="datetime-local">
+          <p class="muted small" style="margin:6px 0 0">Leave blank to send it yourself. Timed clues go out within a few seconds of their time while this page or the voting page is open on any phone; see the README to make that reliable.</p>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button id="cbtn" class="btn pri" type="submit">Add clue</button>
+          <button id="ccancel" class="btn ghost hide" type="button">Cancel</button>
+        </div>
+      </form>
     </section>
 
     <!-- Add entrant -->
@@ -147,7 +202,7 @@
         <button id="resetAll" type="button" class="btn danger">Start over</button>
         <button id="lock" type="button" class="btn ghost">Lock this phone</button>
       </div>
-      <p class="muted small">Clear all votes keeps the entrants. Start over removes entrants, photos and votes.</p>
+      <p class="muted small">Clear all votes keeps the entrants. Start over removes entrants, photos and votes. Treasure hunt clues are not touched.</p>
     </section>
   </div>
 </main>
@@ -158,6 +213,7 @@
   const V = Vote, el = V.el;
   const $ = (id) => document.getElementById(id);
   let S = null, photo = null, saving = false;
+  let editing = null, cphoto = null, cremove = false; // clue form: id being edited, new picture chosen, picture removed
 
   $("link").textContent = location.host;
 
@@ -189,6 +245,8 @@
     $("sVoters").textContent = S.voters;
     $("sEntrants").textContent = S.entrants.length;
     if (document.activeElement !== $("ttl")) $("ttl").value = S.title;
+
+    renderHunt();
 
     const counts = {};
     S.results.forEach((r) => r.rows.forEach((x) => { counts[x.id] = x.n; }));
@@ -243,6 +301,130 @@
         S.categories.length > 1 ? el("button", { type: "button", cls: "btn danger", text: "Remove", onclick: () => removeCat(c) }) : null])
     ])));
   }
+
+  // ---- Treasure hunt ----
+  const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const snippet = (c) => c.text ? (c.text.length > 90 ? c.text.slice(0, 87).replace(/\s+$/, "") + "..." : c.text).replace(/\s*\n\s*/g, " / ") : "(picture only)";
+
+  function clueStatus(c) {
+    if (c.sent_at) {
+      const bits = ["Sent " + hhmm(c.sent_at) + " as clue " + c.n];
+      if (c.ok) bits.push("alert reached " + c.ok + (c.ok === 1 ? " phone" : " phones"));
+      if (c.failed) bits.push(c.failed + (c.failed === 1 ? " alert problem" : " alert problems"));
+      return el("div", { cls: "clue-st " + (c.failed ? "warn" : "sent"), text: bits.join(" · ") });
+    }
+    if (c.send_at) return el("div", { cls: "clue-st", text: "Scheduled for " + new Date(c.send_at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) });
+    return el("div", { cls: "clue-st", text: "Not sent yet" });
+  }
+
+  function renderHunt() {
+    const cl = S.clues, sent = cl.filter((c) => c.sent_at).length, next = cl.find((c) => !c.sent_at);
+    $("hSent").textContent = sent + " of " + cl.length;
+    $("hSubs").textContent = S.push.subs;
+    const warn = $("pushWarn");
+    warn.textContent = !S.push.lib ? "Phone alerts aren't set up on this server yet (pywebpush isn't installed). Clues still appear on guests' pages, just without a buzz."
+      : S.push.error ? "The last alert run had a problem: " + S.push.error + ". Clues still show on guests' pages." : "";
+    warn.classList.toggle("hide", !warn.textContent);
+    const au = S.auto, left = cl.some((c) => !c.sent_at && !c.send_at);
+    $("autoGo").classList.toggle("hide", !!au.every); $("autoStop").classList.toggle("hide", !au.every);
+    $("autoGo").disabled = !left;
+    if (au.every && document.activeElement !== $("autoMins")) $("autoMins").value = au.every;
+    $("autoMins").disabled = !!au.every;
+    $("autoHint").textContent = au.every ? "On: a clue every " + au.every + (au.every === 1 ? " minute" : " minutes") + ". Next one at " + hhmm(au.next) + "." +
+      " It skips clues that have their own time, and stops by itself after the last one. Keep this page open so it goes out on time."
+      : left ? "Starts the clock now: the first clue goes out after the interval, then the next, in the order above. Clues with their own time are skipped." : "No unsent clues to send automatically.";
+    $("nextClue").disabled = !next;
+    $("resetHunt").disabled = !sent;
+    $("nextHint").textContent = !cl.length ? "Add your first clue below." : next ? "Next up: #" + (cl.indexOf(next) + 1) + " " + snippet(next) : "Every clue has been sent.";
+
+    $("cluelist").replaceChildren(...cl.map((c, i) => el("div", { cls: "item", style: "grid-template-columns:56px minmax(0,1fr)" }, [
+      V.thumb({ photo: c.photo, thumb: c.thumb, num: i + 1 }),
+      el("div", null, [
+        el("div", { style: "font-weight:800;overflow-wrap:anywhere", text: "#" + (i + 1) + " " + snippet(c) }),
+        clueStatus(c),
+        el("div", { cls: "acts", style: "justify-content:flex-start;margin-top:8px" }, [
+          c.sent_at ? el("button", { type: "button", cls: "btn ghost", text: "Hide", onclick: () => hideClue(c, i) })
+            : el("button", { type: "button", cls: "btn sea", text: "Send now", onclick: () => sendClue(c, i) }),
+          el("button", { type: "button", cls: "btn ghost", text: "Edit", onclick: () => editClue(c) }),
+          el("button", { type: "button", cls: "btn ghost sq", text: "\u25B2", "aria-label": "Move clue " + (i + 1) + " up", disabled: i === 0, onclick: () => moveClue(c, "up") }),
+          el("button", { type: "button", cls: "btn ghost sq", text: "\u25BC", "aria-label": "Move clue " + (i + 1) + " down", disabled: i === cl.length - 1, onclick: () => moveClue(c, "down") }),
+          el("button", { type: "button", cls: "btn danger", text: "Remove", onclick: () => removeClue(c, i) })])])
+    ])));
+  }
+
+  function sendClue(c, i) {
+    if (!confirm("Send clue #" + (i + 1) + " to everyone now?\n\n" + snippet(c))) return;
+    call("/api/admin/clue/" + c.id, { send: true }).then(() => { V.toast("Clue sent"); load(); }).catch((x) => V.toast(x.message));
+  }
+  $("nextClue").addEventListener("click", () => {
+    const next = S.clues.find((c) => !c.sent_at); if (!next) return;
+    sendClue(next, S.clues.indexOf(next));
+  });
+  $("autoGo").addEventListener("click", () => {
+    const n = Math.round(Number($("autoMins").value));
+    if (!(n >= 1 && n <= 240)) { V.toast("Choose between 1 and 240 minutes."); $("autoMins").focus(); return; }
+    call("/api/admin/hunt/auto", { every: n }).then(() => { V.toast("Sending a clue every " + n + (n === 1 ? " minute" : " minutes")); load(); }).catch((x) => V.toast(x.message));
+  });
+  $("autoStop").addEventListener("click", () => {
+    call("/api/admin/hunt/auto", { every: 0 }).then(() => { V.toast("Automatic clues paused"); load(); }).catch((x) => V.toast(x.message));
+  });
+  function hideClue(c, i) {
+    if (!confirm("Take clue #" + (i + 1) + " off guests' phones? Phones already alerted keep the notification.")) return;
+    call("/api/admin/clue/" + c.id, { hide: true }).then(load).catch((x) => V.toast(x.message));
+  }
+  function moveClue(c, dir) { call("/api/admin/clue/" + c.id, { move: dir }).then(load).catch((x) => V.toast(x.message)); }
+  function removeClue(c, i) {
+    if (!confirm("Remove clue #" + (i + 1) + "?" + (c.sent_at ? " Guests will stop seeing it." : ""))) return;
+    if (editing === c.id) resetClueForm();
+    call("/api/admin/clue/" + c.id, { delete: true }).then(load).catch((x) => V.toast(x.message));
+  }
+  $("resetHunt").addEventListener("click", () => {
+    if (!confirm("Hide every clue again so you can run the hunt from the start? The clues are kept.")) return;
+    call("/api/admin/hunt/reset", {}).then(() => { V.toast("All clues hidden"); load(); }).catch((x) => V.toast(x.message));
+  });
+
+  // One form both adds and edits a clue. It lives outside the list, so the 5-second refresh never wipes what you're typing.
+  const toLocalInput = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  function showPrev(src) { $("cprev").src = src || ""; $("cprev").classList.toggle("hide", !src); $("cunphoto").classList.toggle("hide", !src); }
+  function resetClueForm() {
+    editing = null; cphoto = null; cremove = false;
+    $("clueForm").reset(); showPrev(null);
+    $("clueFormH").textContent = "Add a clue"; $("cbtn").textContent = "Add clue";
+    $("ccancel").classList.add("hide"); $("whenBox").classList.remove("hide");
+  }
+  function editClue(c) {
+    editing = c.id; cphoto = null; cremove = false;
+    $("ctext").value = c.text; $("cwhen").value = c.send_at ? toLocalInput(c.send_at) : "";
+    showPrev(c.thumb || c.photo);
+    $("whenBox").classList.toggle("hide", !!c.sent_at); // already sent: a time no longer means anything
+    $("clueFormH").textContent = "Edit clue #" + (S.clues.findIndex((x) => x.id === c.id) + 1);
+    $("cbtn").textContent = "Save changes"; $("ccancel").classList.remove("hide");
+    $("clueFormH").scrollIntoView({ behavior: "smooth", block: "start" }); $("ctext").focus();
+    if (c.sent_at) V.toast("This clue is already out. Changes show on guests' phones, with no new alert.");
+  }
+  $("ccancel").addEventListener("click", resetClueForm);
+  $("cphoto").addEventListener("change", (ev) => {
+    const f = ev.target.files[0]; if (!f) return;
+    V.shrinkPhoto(f).then((p) => { cphoto = p; cremove = false; showPrev(p.preview); }).catch((e) => V.toast(e.message));
+    ev.target.value = "";
+  });
+  $("cunphoto").addEventListener("click", () => { cphoto = null; cremove = true; showPrev(null); });
+  $("clueForm").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    if (saving) return;
+    const text = $("ctext").value.trim();
+    const was = editing != null ? S.clues.find((c) => c.id === editing) : null;
+    const hasPic = cphoto ? true : cremove ? false : !!(was && was.photo);
+    if (!text && !hasPic) { V.toast("Add some words or a picture first."); $("ctext").focus(); return; }
+    const body = { text };
+    if (cphoto) { body.photo = cphoto.b64; body.thumb = cphoto.thumb; } else if (cremove) body.remove_photo = true;
+    if (!was || !was.sent_at) body.send_at = $("cwhen").value ? new Date($("cwhen").value).getTime() : null;
+    saving = true; $("cbtn").disabled = true;
+    call(was ? "/api/admin/clue/" + was.id : "/api/admin/clue", body)
+      .then(() => { V.toast(was ? "Clue saved" : "Clue added"); resetClueForm(); load(); })
+      .catch((e) => V.toast(e.message))
+      .finally(() => { saving = false; $("cbtn").disabled = false; });
+  });
 
   // Full-screen QR: tap anywhere or press Escape to close.
   $("qrBtn").addEventListener("click", () => {

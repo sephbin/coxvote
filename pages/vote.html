@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
 <title>Cox Goes Coastal: dress-up vote</title>
 <meta name="theme-color" content="#7fd3e3">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cox Coastal">
 <link rel="stylesheet" href="/static/style.css">
 <style>
   /* Full-size viewer: tap a polaroid to see it big, then vote from here.
@@ -59,6 +64,25 @@
   .alldone{text-align:center;font-weight:800;margin:14px 0 0}
   .backlink{background:none;border:0;padding:6px 0;color:var(--sea);font-weight:800;font-size:16px;cursor:pointer;min-height:44px}
   .catname{margin:2px 0 4px}
+  /* Treasure hunt */
+  .huntHead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .alertnote{margin:12px 0 4px;padding:14px;border-radius:14px;background:var(--sand);border:2px dashed var(--sea2)}
+  .alertnote.on{border-style:solid;border-color:var(--sea);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  .alertnote.warn{border-color:var(--coral)}
+  .alertnote p{margin:0 0 10px}
+  .alertnote p:last-child{margin-bottom:0}
+  .alertnote .lead{font-weight:800}
+  .alertnote ol{margin:6px 0 10px;padding-left:22px}
+  .linkbtn{background:none;border:0;padding:6px 0;color:var(--sea);font-weight:800;font-size:14px;cursor:pointer;text-decoration:underline;min-height:36px}
+  .clues{display:grid;gap:12px;margin-top:12px}
+  .clue{background:var(--sand);border-radius:14px;padding:14px}
+  .clue.fresh{box-shadow:0 0 0 3px var(--sun)}
+  .clue .ch{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .clue .ch time{margin-left:auto;font-size:13px;color:var(--ink2)}
+  .clue .ct{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:18px;line-height:1.4}
+  .clue img{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;border-radius:10px;margin-top:10px;background:#bfeaf0}
+  .clue .ct:empty{display:none}
+  .pill.new{background:var(--coral);color:#fff}
   /* The sun is the secret way into the admin controls: tap it 5 times quickly. */
   /* The title sits above the sun; let taps pass through the (non-interactive) header text to it. */
   .scene .wrap{pointer-events:none}
@@ -95,6 +119,14 @@
 
   <!-- Landing view: what this is, how to vote, and the categories -->
   <div id="home" class="hide">
+    <!-- Treasure hunt: only shown once the organisers have written clues -->
+    <section id="hunt" class="panel hunt hide" aria-labelledby="huntH">
+      <div class="huntHead"><h2 id="huntH">Treasure hunt</h2><span id="huntCount" class="pill done hide"></span></div>
+      <div id="alertNote" class="alertnote hide"></div>
+      <p class="muted small" style="margin:10px 0 0">New clues show up here by themselves while this page is open.</p>
+      <div id="clues" class="clues" aria-live="polite"></div>
+    </section>
+
     <section id="howto" class="panel howto" aria-labelledby="howH">
       <h2 id="howH">How to vote</h2>
       <ol class="steps">
@@ -125,6 +157,7 @@
 </main>
 
 <script src="/static/common.js"></script>
+<script src="/static/push.js"></script>
 <script>
 {
   const V = Vote, el = V.el;
@@ -213,7 +246,7 @@
     $("home").classList.toggle("hide", !home);
     $("catView").classList.toggle("hide", home);
     $("results").classList.toggle("hide", !home);
-    if (home) { renderResults(); renderHome(); } else { renderTabs(); renderGrid(); }
+    if (home) { renderResults(); renderHome(); renderHunt(); } else { renderTabs(); renderGrid(); }
     renderViewer();
   }
 
@@ -273,6 +306,97 @@
     else { cat = null; render(); }
   }
   $("backBtn").addEventListener("click", showHome);
+
+  // ---- Treasure hunt ----
+  // The note at the top of the panel is the standing reminder to allow notifications: it stays until
+  // alerts are on, and explains what to do if the guest said no or is on an iPhone.
+  let alertState = null, huntSig = "", synced = false, lastClues = null, scrolled = false;
+  const seenKey = "coxvote.clueSeen";
+  let newSince = null;
+  try { const v = localStorage.getItem(seenKey); newSince = v == null ? null : Number(v); } catch (e) { /* private mode */ }
+
+  function alertNote() {
+    const note = $("alertNote"), st = alertState;
+    note.className = "alertnote" + (st === "on" ? " on" : st === "denied" ? " warn" : "");
+    note.classList.toggle("hide", st == null || st === "unavailable");
+    const turnOn = el("button", { type: "button", cls: "btn pri", text: "Turn on clue alerts", onclick: enableAlerts });
+    const recheck = el("button", { type: "button", cls: "btn ghost", text: "I\u2019ve changed it, check again", onclick: () => location.reload() });
+    if (st === "on") return note.replaceChildren(
+      el("span", { cls: "lead", text: "\u2713 Clue alerts are on. Your phone will buzz when a new clue drops." }),
+      el("button", { type: "button", cls: "linkbtn", text: "Turn off", onclick: disableAlerts }));
+    if (st === "ask") return note.replaceChildren(
+      el("p", { cls: "lead", text: "Don\u2019t miss a clue." }),
+      el("p", { text: "Turn on alerts and your phone buzzes the moment a new clue is released, even when this page is closed. Tap Allow when your phone asks." }),
+      turnOn);
+    if (st === "denied") return note.replaceChildren(
+      el("p", { cls: "lead", text: "Clue alerts are blocked on this phone." }),
+      el("p", { text: "You can still follow the hunt by keeping this page open. To get alerts, allow notifications for this site in your browser settings (tap the padlock or settings icon beside the address, then Notifications), then check again." }),
+      recheck);
+    if (st === "ios-install") return note.replaceChildren(
+      el("p", { cls: "lead", text: "Want a buzz when a clue drops?" }),
+      el("p", { text: "On iPhone and iPad, alerts only work from the Home Screen. Here\u2019s how:" }),
+      el("ol", null, [el("li", { text: "Tap the Share button in Safari." }), el("li", { text: "Choose Add to Home Screen." }),
+        el("li", { text: "Open the new icon and tap Turn on clue alerts." })]),
+      el("p", { cls: "muted small", text: "The Home Screen version can\u2019t see votes you\u2019ve already cast in Safari, so it\u2019s best to do this before you vote. Or skip it and keep this page open instead." }));
+    if (st === "unsupported") return note.replaceChildren(
+      el("p", { cls: "lead", text: "This browser can\u2019t send clue alerts." }),
+      el("p", { text: "Open this page in Chrome or Safari to get them, or just keep this page open. New clues appear here by themselves." }));
+  }
+
+  function renderHunt() {
+    const sec = $("hunt"), h = S.hunt;
+    const on = !!h && h.total > 0;
+    sec.classList.toggle("hide", !on);
+    if (!on) return;
+    const sig = JSON.stringify([h.total, h.clues.map((c) => [c.id, c.text, c.photo]), alertState]);
+    if (sig === huntSig) return; // nothing changed: don't rebuild (and re-flash) the photos
+    huntSig = sig;
+    const cnt = $("huntCount");
+    cnt.textContent = h.clues.length + " of " + h.total + " clues out";
+    cnt.classList.remove("hide");
+    alertNote();
+    $("clues").replaceChildren(...(h.clues.length ? h.clues.map((c) => {
+      const fresh = newSince != null && c.sent_at > newSince;
+      return el("article", { cls: "clue" + (fresh ? " fresh" : ""), "aria-label": "Clue " + c.n }, [
+        el("div", { cls: "ch" }, [
+          el("span", { cls: "pill done", text: "Clue " + c.n }),
+          fresh ? el("span", { cls: "pill new", text: "New" }) : null,
+          el("time", { text: new Date(c.sent_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) })]),
+        el("p", { cls: "ct", text: c.text }),
+        c.photo ? el("a", { href: c.photo, target: "_blank", rel: "noopener", "aria-label": "Open the picture for clue " + c.n },
+          [el("img", { src: c.photo, alt: "Picture for clue " + c.n, loading: "lazy", decoding: "async" })]) : null]);
+    }) : [el("p", { cls: "muted", style: "margin:4px 0 0", text: "No clues yet. The first one is on its way." })]));
+    // Remember what they've seen, so a clue that lands later shows as new. (Reloading clears the New tags.)
+    if (h.clues.length) { try { localStorage.setItem(seenKey, String(Math.max(...h.clues.map((c) => c.sent_at)))); } catch (e) { /* private mode */ } }
+  }
+
+  function refreshAlerts() {
+    if (!S || !S.hunt || S.hunt.total === 0) return;
+    const first = synced ? Promise.resolve() : (synced = true, Alerts.sync(S.pushKey)); // repair a missing sign-up once per visit
+    first.then(() => Alerts.state(S.pushKey)).then((st) => { if (st !== alertState) { alertState = st; renderHunt(); } });
+  }
+  function enableAlerts() {
+    Alerts.enable(S.pushKey).then((st) => { alertState = st; huntSig = ""; renderHunt(); if (st === "on") V.toast("Clue alerts are on"); })
+      .catch(() => V.toast("Couldn\u2019t turn alerts on here. Clues will still show on this page."));
+  }
+  function disableAlerts() {
+    Alerts.disable().then(() => Alerts.state(S.pushKey)).then((st) => { alertState = st; huntSig = ""; renderHunt(); })
+      .catch(() => V.toast("Couldn\u2019t turn alerts off."));
+  }
+  // A clue arrived while the page was open: say so, since the phone may be in their hand.
+  function noteArrivals() {
+    const n = S.hunt ? S.hunt.clues.length : 0;
+    if (lastClues != null && n > lastClues) V.toast(n - lastClues > 1 ? "New clues have dropped!" : "A new clue has dropped!");
+    lastClues = n;
+  }
+  function scrollHunt() { const h = $("hunt"); if (h && !h.classList.contains("hide")) h.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  function goHunt() {
+    if (viewing != null) closeViewer();
+    if (cat != null) { showHome(); setTimeout(scrollHunt, 200); } else scrollHunt();
+  }
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (ev) => {
+    if (ev.data && ev.data.type === "clue") { load(); if (ev.data.focus) goHunt(); } // alert arrived or was tapped
+  });
 
   // ---- Big viewer ----
   function catList() { return S.entrants.filter((e) => e.category === cat); }
@@ -361,7 +485,10 @@
 
   function load() {
     if (busy) return;
-    V.api("/api/state", { voter }).then((d) => { S = d; render(); })
+    V.api("/api/state", { voter }).then((d) => {
+      S = d; noteArrivals(); render(); refreshAlerts();
+      if (!scrolled && location.hash === "#hunt") { scrolled = true; setTimeout(scrollHunt, 150); } // opened from an alert
+    })
       .catch(() => { if (!S) $("banner").textContent = "Can't reach the voting page. Check your signal and it will retry."; });
   }
 

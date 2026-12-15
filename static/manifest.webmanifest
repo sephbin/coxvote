@@ -1,0 +1,14 @@
+{
+  "name": "Cox Goes Coastal",
+  "short_name": "Cox Coastal",
+  "description": "Vote in the dress-up comp and follow the treasure hunt clues.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8e2b1",
+  "theme_color": "#7fd3e3",
+  "icons": [
+    { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

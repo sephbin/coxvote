@@ -8,23 +8,40 @@ Pages
   /admin    admin controls (PIN)
   /screen   big-screen QR and live leaderboard (PIN)
   /poster   printable A4 QR poster
+
+Treasure hunt: organisers write clues (text, a picture, or both) in /admin and release them
+by hand or at a set time. Guests see released clues on the voting page and, if they allow
+notifications, get a web push alert when one drops. Push needs `pip install pywebpush`;
+without it the clues still appear on the page, just with no alerts.
 """
 import base64
 import io
+import json
 import os
 import re
 import sqlite3
+import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 from flask import Flask, Response, g, jsonify, request, send_from_directory
 
 import segno  # vendored in ./segno (pure Python, BSD licence)
 
+try:  # optional: only needed to send phone notifications
+    from cryptography.hazmat.primitives import serialization
+    from py_vapid import Vapid
+    from pywebpush import WebPushException, webpush
+    PUSH_LIB = True
+except Exception:  # pragma: no cover - depends on the host
+    PUSH_LIB = False
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("VOTE_DATA_DIR", os.path.join(BASE, "data"))
 PHOTOS = os.path.join(DATA, "photos")
 DB_PATH = os.path.join(DATA, "vote.db")
+VAPID_PEM = os.path.join(DATA, "vapid_private.pem")  # identifies this server to the push services
 PAGES = os.path.join(BASE, "pages")
 
 MAX_PHOTO_BYTES = 1_500_000
@@ -32,7 +49,13 @@ PHOTO_RE = r"[0-9a-f]{32}\.jpg"          # full-size photo
 PHOTO_FILE_RE = r"[0-9a-f]{32}(\.t)?\.jpg"  # full-size or its small grid copy (.t.jpg)
 MAX_NAME = 60
 MAX_NOTE = 120
+MAX_CLUE = 500
+MAX_SUBS = 5000
 STATUSES = ("setup", "open", "closed")
+# Browsers hand us a push address on one of these services. We only ever send to these hosts,
+# because anyone can post an address to /api/push/subscribe.
+PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", ".push.services.mozilla.com",
+              ".push.apple.com", ".notify.windows.com")
 
 os.makedirs(PHOTOS, exist_ok=True)
 
@@ -52,6 +75,12 @@ CREATE TABLE IF NOT EXISTS entrants (
 CREATE TABLE IF NOT EXISTS votes (
   voter TEXT NOT NULL, category INTEGER NOT NULL, entrant INTEGER NOT NULL, at INTEGER NOT NULL,
   PRIMARY KEY (voter, category));
+CREATE TABLE IF NOT EXISTS clues (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, sort INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL DEFAULT '',
+  photo TEXT, send_at INTEGER, sent_at INTEGER, ok_n INTEGER NOT NULL DEFAULT 0,
+  fail_n INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS subs (
+  endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created INTEGER NOT NULL);
 """
 
 
@@ -226,6 +255,214 @@ def page(name):
     return resp
 
 
+# ---------------------------------------------------------------- treasure hunt
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def clean_text(value, limit):
+    """Like clean(), but keeps line breaks so a clue can be a short poem."""
+    s = str(value if value is not None else "").replace("\r\n", "\n").replace("\r", "\n")
+    s = re.sub(r"[\x00-\x09\x0b-\x1f\x7f]", " ", s).strip()
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    return s[:limit]
+
+
+_vapid_public = None
+
+
+def vapid_public_key():
+    """The server's public push key as the browser wants it (URL-safe base64), or None if
+    pywebpush isn't installed. The private key is created once and kept in data/."""
+    global _vapid_public
+    if not PUSH_LIB:
+        return None
+    if _vapid_public is None:
+        if not os.path.exists(VAPID_PEM):
+            v = Vapid()
+            v.generate_keys()
+            try:  # exclusive create, so two workers starting together can't overwrite each other's key
+                fd = os.open(VAPID_PEM, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as f:
+                    f.write(v.private_pem())
+            except FileExistsError:
+                pass
+        for attempt in range(5):  # the other worker may still be writing the file
+            try:
+                v = Vapid.from_file(VAPID_PEM)
+                break
+            except Exception:
+                if attempt == 4:
+                    raise
+                time.sleep(0.2)
+        raw = v.public_key.public_bytes(serialization.Encoding.X962,
+                                        serialization.PublicFormat.UncompressedPoint)
+        _vapid_public = base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+    return _vapid_public
+
+
+def push_host_ok(endpoint):
+    m = re.fullmatch(r"https://([a-z0-9.-]+)(?::443)?/\S*", endpoint)
+    if not m:
+        return False
+    host = m.group(1)
+    return any(host == h or (h.startswith(".") and host.endswith(h)) for h in PUSH_HOSTS)
+
+
+def clue_rows():
+    """Every clue in the organisers' order."""
+    return db().execute("SELECT * FROM clues ORDER BY sort, id").fetchall()
+
+
+def clue_json(r, n=None):
+    return {
+        "id": r["id"], "n": n, "text": r["text"],
+        "photo": ("/photo/" + r["photo"]) if r["photo"] else None,
+        "thumb": ("/photo/" + thumb_name(r["photo"])) if r["photo"] else None,
+        "sent_at": r["sent_at"], "send_at": r["send_at"], "ok": r["ok_n"], "failed": r["fail_n"],
+    }
+
+
+def hunt_public():
+    """What guests may see: only clues already released, newest first. Unreleased clues never leave the server."""
+    rows = clue_rows()
+    released = sorted((r for r in rows if r["sent_at"]), key=lambda r: (r["sent_at"], r["id"]))
+    out = [clue_json(r, i + 1) for i, r in enumerate(released)]
+    for c in out:  # guests don't need the delivery numbers or schedule
+        for k in ("send_at", "ok", "failed"):
+            c.pop(k)
+    return {"total": len(rows), "clues": out[::-1]}
+
+
+def push_error(msg=None):
+    con = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        if msg is None:
+            r = con.execute("SELECT value FROM meta WHERE key = 'push_error'").fetchone()
+            return r[0] if r else ""
+        con.execute("INSERT INTO meta (key, value) VALUES ('push_error', ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (msg[:200],))
+        con.commit()
+    finally:
+        con.close()
+
+
+def _push_all(clue_id, payload, subject):
+    """Runs in the background so releasing a clue doesn't wait on hundreds of phones."""
+    con = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        subs = con.execute("SELECT endpoint, p256dh, auth FROM subs").fetchall()
+
+        def one(s):
+            try:
+                webpush({"endpoint": s[0], "keys": {"p256dh": s[1], "auth": s[2]}}, data=payload,
+                        vapid_private_key=VAPID_PEM, vapid_claims={"sub": subject},
+                        ttl=3600, timeout=10, headers={"Urgency": "high"})
+                return s[0], "ok", ""
+            except WebPushException as e:
+                code = getattr(e.response, "status_code", None)
+                return s[0], ("gone" if code in (404, 410) else "fail"), f"{code or ''} {e}"
+            except Exception as e:  # network problem, blocked host, bad key
+                return s[0], "fail", f"{type(e).__name__}: {e}"
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(one, subs))
+        ok = sum(1 for r in results if r[1] == "ok")
+        fail = sum(1 for r in results if r[1] == "fail")  # phones that unsubscribed ("gone") are just tidied away
+        con.executemany("DELETE FROM subs WHERE endpoint = ?", [(r[0],) for r in results if r[1] == "gone"])
+        con.execute("UPDATE clues SET ok_n = ?, fail_n = ? WHERE id = ?", (ok, fail, clue_id))
+        con.commit()
+        errs = [r[2] for r in results if r[1] == "fail"]
+        push_error(errs[0] if errs else "")
+    except Exception as e:  # never let a background failure surface anywhere but the admin page
+        push_error(f"{type(e).__name__}: {e}")
+    finally:
+        con.close()
+
+
+def announce(row, n):
+    """Send the phone alert for a clue that has just been released."""
+    key = None
+    try:
+        key = vapid_public_key()
+    except Exception as e:
+        push_error(f"Push key problem: {e}")
+    if not key:
+        return
+    text = row["text"].strip()
+    body = (text[:137] + "...") if len(text) > 140 else text
+    payload = json.dumps({
+        "title": f"Treasure hunt: clue {n}",
+        "body": body or "A picture clue. Tap to see it.",
+        "image": ("/photo/" + row["photo"]) if row["photo"] else None,
+        "tag": f"clue-{row['id']}", "url": "/#hunt",
+    })
+    subject = os.environ.get("VAPID_SUBJECT") or ("https://" + request.host)
+    threading.Thread(target=_push_all, args=(row["id"], payload, subject), daemon=True).start()
+
+
+def release(cid):
+    """Make a clue visible to guests and alert their phones. Safe to call twice: only the
+    call that actually flips it from unsent to sent sends the alert."""
+    con = db()
+    cur = con.execute("UPDATE clues SET sent_at = ?, send_at = NULL, ok_n = 0, fail_n = 0 "
+                      "WHERE id = ? AND sent_at IS NULL", (now_ms(), cid))
+    con.commit()
+    if cur.rowcount != 1:
+        return False
+    row = con.execute("SELECT * FROM clues WHERE id = ?", (cid,)).fetchone()
+    n = con.execute("SELECT COUNT(*) FROM clues WHERE sent_at IS NOT NULL AND "
+                    "(sent_at < ? OR (sent_at = ? AND id <= ?))",
+                    (row["sent_at"], row["sent_at"], cid)).fetchone()[0]
+    announce(row, n)
+    return True
+
+
+def auto_settings():
+    """(minutes between clues, epoch ms of the next one). Minutes is 0 when the timer is off."""
+    try:
+        return int(meta("auto_every") or 0), int(meta("auto_next") or 0)
+    except ValueError:
+        return 0, 0
+
+
+def release_auto():
+    """The 'a clue every N minutes' timer: hand out the next unsent clue (in the organisers' order)
+    each time the interval has passed. Clues with their own set time are left to that time."""
+    every, nxt = auto_settings()
+    now = now_ms()
+    if every <= 0 or now < nxt:
+        return
+    con = db()
+    row = con.execute("SELECT id FROM clues WHERE sent_at IS NULL AND send_at IS NULL "
+                      "ORDER BY sort, id LIMIT 1").fetchone()
+    if not row:
+        set_meta("auto_every", 0)  # nothing left to hand out: the timer has done its job
+        con.commit()
+        return
+    step = every * 60_000
+    later = nxt + step if nxt + step > now else now + step  # keep the rhythm, but never fire a backlog in one go
+    # Claim this tick: of several requests that arrive together, only one wins and sends the clue.
+    cur = con.execute("UPDATE meta SET value = ? WHERE key = 'auto_next' AND value = ?", (str(later), str(nxt)))
+    con.commit()
+    if cur.rowcount != 1:
+        return
+    release(row["id"])
+    if not con.execute("SELECT 1 FROM clues WHERE sent_at IS NULL AND send_at IS NULL").fetchone():
+        set_meta("auto_every", 0)
+        con.commit()
+
+
+def release_due():
+    """Release any clue whose scheduled time has come, and run the every-N-minutes timer. There is no
+    background timer on the host, so this runs whenever a phone or the admin page checks in, and from /api/tick."""
+    release_auto()
+    for r in db().execute("SELECT id FROM clues WHERE sent_at IS NULL AND send_at IS NOT NULL "
+                          "AND send_at <= ? ORDER BY send_at, sort, id", (now_ms(),)).fetchall():
+        release(r["id"])
+
+
 # ---------------------------------------------------------------- pages
 
 @app.get("/")
@@ -246,6 +483,21 @@ def screen_page():
 @app.get("/poster")
 def poster_page():
     return page("poster.html")
+
+
+@app.get("/sw.js")
+def service_worker():
+    resp = send_from_directory(os.path.join(BASE, "static"), "sw.js", mimetype="text/javascript")
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    resp = send_from_directory(os.path.join(BASE, "static"), "manifest.webmanifest",
+                               mimetype="application/manifest+json")
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 @app.get("/qr.svg")
@@ -278,6 +530,11 @@ def state():
         for r in db().execute("SELECT category, entrant FROM votes WHERE voter = ?", (voter,)):
             mine[str(r["category"])] = r["entrant"]
     reveal = meta("reveal") == "1"
+    release_due()
+    try:
+        key = vapid_public_key()
+    except Exception:
+        key = None
     return jsonify({
         "title": meta("title"),
         "status": meta("status"),
@@ -286,7 +543,46 @@ def state():
         "entrants": entrants(),
         "mine": mine,
         "results": results() if reveal else None,
+        "hunt": hunt_public(),
+        "pushKey": key,
     })
+
+
+@app.post("/api/push/subscribe")
+def push_subscribe():
+    sub = (request.get_json(silent=True) or {}).get("subscription") or {}
+    keys = sub.get("keys") or {}
+    endpoint, p256dh, auth = (str(sub.get("endpoint") or ""), str(keys.get("p256dh") or ""),
+                              str(keys.get("auth") or ""))
+    b64 = r"[A-Za-z0-9_-]{10,200}={0,2}"
+    if (len(endpoint) > 700 or not push_host_ok(endpoint)
+            or not re.fullmatch(b64, p256dh) or not re.fullmatch(b64, auth)):
+        return bad("That notification setup isn't one we can use.")
+    con = db()
+    known = con.execute("SELECT 1 FROM subs WHERE endpoint = ?", (endpoint,)).fetchone()
+    if not known and con.execute("SELECT COUNT(*) FROM subs").fetchone()[0] >= MAX_SUBS:
+        return bad("Too many phones are signed up for alerts.", 429)
+    con.execute("INSERT INTO subs (endpoint, p256dh, auth, created) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth",
+                (endpoint, p256dh, auth, now_ms()))
+    con.commit()
+    return ok()
+
+
+@app.post("/api/push/unsubscribe")
+def push_unsubscribe():
+    endpoint = str((request.get_json(silent=True) or {}).get("endpoint") or "")
+    db().execute("DELETE FROM subs WHERE endpoint = ?", (endpoint,))
+    db().commit()
+    return ok()
+
+
+@app.get("/api/tick")
+def tick():
+    """Releases any clue that is due. Anyone may call it (it only does what the clock says), so a
+    free uptime pinger can hit it every minute to keep scheduled clues on time."""
+    release_due()
+    return ok()
 
 
 @app.post("/api/vote")
@@ -330,7 +626,16 @@ def _admin_gate():
 
 @app.get("/api/admin/state")
 def admin_state():
+    release_due()
+    rows = clue_rows()
+    order = {r["id"]: i + 1 for i, r in enumerate(
+        sorted((r for r in rows if r["sent_at"]), key=lambda r: (r["sent_at"], r["id"])))}
+    every, nxt = auto_settings()
     return jsonify({
+        "auto": {"every": every, "next": nxt if every else None},
+        "clues": [clue_json(r, order.get(r["id"])) for r in rows],
+        "push": {"lib": PUSH_LIB, "subs": db().execute("SELECT COUNT(*) FROM subs").fetchone()[0],
+                 "error": push_error()},
         "title": meta("title"),
         "status": meta("status"),
         "reveal": meta("reveal") == "1",
@@ -464,6 +769,125 @@ def admin_edit_category(cid):
         return bad("Give the category a name.")
     con.execute("UPDATE categories SET name = ? WHERE id = ?", (name, cid))
     con.commit()
+    return ok()
+
+
+def parse_send_at(value):
+    """Epoch milliseconds, or None for 'I'll send it by hand'. Raises ValueError with a message for the organiser."""
+    if value in (None, ""):
+        return None
+    try:
+        t = int(value)
+    except (TypeError, ValueError):
+        raise ValueError("That time didn't make sense.")
+    if t < now_ms() - 60_000:
+        raise ValueError("That time has already passed. Use Send now instead.")
+    return t
+
+
+@app.post("/api/admin/clue")
+def admin_add_clue():
+    body = request.get_json(silent=True) or {}
+    text = clean_text(body.get("text"), MAX_CLUE)
+    if not text and not body.get("photo"):
+        return bad("A clue needs some words, a picture, or both.")
+    try:
+        send_at = parse_send_at(body.get("send_at"))
+        photo_name = save_photo(body["photo"], body.get("thumb")) if body.get("photo") else None
+    except ValueError as e:
+        return bad(str(e))
+    con = db()
+    sort = (con.execute("SELECT MAX(sort) FROM clues").fetchone()[0] or 0) + 1
+    cur = con.execute("INSERT INTO clues (sort, text, photo, send_at, created) VALUES (?, ?, ?, ?, ?)",
+                      (sort, text, photo_name, send_at, now_ms()))
+    con.commit()
+    return ok(id=cur.lastrowid)
+
+
+@app.post("/api/admin/clue/<int:cid>")
+def admin_edit_clue(cid):
+    body = request.get_json(silent=True) or {}
+    con = db()
+    row = con.execute("SELECT * FROM clues WHERE id = ?", (cid,)).fetchone()
+    if not row:
+        return bad("Unknown clue.", 404)
+    if body.get("delete"):
+        con.execute("DELETE FROM clues WHERE id = ?", (cid,))
+        con.commit()
+        remove_photo(row["photo"])
+        return ok()
+    if body.get("send"):
+        return ok(sent=release(cid))
+    if body.get("hide"):  # take a released clue back off guests' phones (handy for a rehearsal)
+        con.execute("UPDATE clues SET sent_at = NULL, ok_n = 0, fail_n = 0 WHERE id = ?", (cid,))
+        con.commit()
+        return ok()
+    if body.get("move") in ("up", "down"):
+        rows = clue_rows()
+        i = next(k for k, r in enumerate(rows) if r["id"] == cid)
+        j = i - 1 if body["move"] == "up" else i + 1
+        if 0 <= j < len(rows):  # swap places by renumbering the whole list, so equal sorts can't tangle
+            order = [r["id"] for r in rows]
+            order[i], order[j] = order[j], order[i]
+            for k, rid in enumerate(order):
+                con.execute("UPDATE clues SET sort = ? WHERE id = ?", (k + 1, rid))
+            con.commit()
+        return ok()
+
+    text = clean_text(body["text"], MAX_CLUE) if "text" in body else row["text"]
+    photo, new_photo = row["photo"], None
+    try:
+        if body.get("photo"):
+            new_photo = save_photo(body["photo"], body.get("thumb"))
+            photo = new_photo
+        elif body.get("remove_photo"):
+            photo = None
+        send_at = row["send_at"]
+        if "send_at" in body and not row["sent_at"]:
+            send_at = parse_send_at(body.get("send_at"))
+    except ValueError as e:
+        return bad(str(e))
+    if not text and not photo:
+        remove_photo(new_photo)
+        return bad("A clue needs some words, a picture, or both.")
+    con.execute("UPDATE clues SET text = ?, photo = ?, send_at = ? WHERE id = ?", (text, photo, send_at, cid))
+    con.commit()
+    if photo != row["photo"]:
+        remove_photo(row["photo"])
+    return ok()
+
+
+@app.post("/api/admin/hunt/next")
+def admin_next_clue():
+    r = db().execute("SELECT id FROM clues WHERE sent_at IS NULL ORDER BY sort, id LIMIT 1").fetchone()
+    if not r:
+        return bad("Every clue has already been sent.", 409)
+    release(r["id"])
+    return ok()
+
+
+@app.post("/api/admin/hunt/auto")
+def admin_auto_clues():
+    """Start (every = minutes) or stop (every = 0) sending a clue every N minutes. The first one goes out N minutes from now."""
+    try:
+        every = int((request.get_json(silent=True) or {}).get("every"))
+    except (TypeError, ValueError):
+        return bad("Pick how many minutes between clues.")
+    if every < 0 or every > 240:
+        return bad("Choose between 1 and 240 minutes.")
+    if every and not db().execute("SELECT 1 FROM clues WHERE sent_at IS NULL AND send_at IS NULL").fetchone():
+        return bad("There are no unsent clues left to send automatically.", 409)
+    set_meta("auto_every", every)
+    set_meta("auto_next", now_ms() + every * 60_000 if every else 0)
+    db().commit()
+    return ok()
+
+
+@app.post("/api/admin/hunt/reset")
+def admin_reset_hunt():
+    """Hide every clue again so the hunt can be run once more. Clues and phone sign-ups are kept."""
+    db().execute("UPDATE clues SET sent_at = NULL, ok_n = 0, fail_n = 0")
+    db().commit()
     return ok()
 
 
